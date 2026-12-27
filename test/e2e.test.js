@@ -1,26 +1,82 @@
-// Run while the app is up:  npm test
+// End-to-end tests against a running app:  npm test   (BASE=http://localhost:3100/api to change the address)
 const B = process.env.BASE || 'http://localhost:3000/api';
-const get = async p => (await fetch(B + '/' + p)).json();
-const post = async (p, body) => { const r = await fetch(B + '/' + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return { ok: r.ok, ...(await r.json()) }; };
+const call = async (method, p, body, token) => { const r = await fetch(B + '/' + p, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({})); return { ok: r.ok, status: r.status, ...(Array.isArray(j) ? { data: j } : j) }; };
+const get = (p, tok) => call('GET', p, null, tok), post = (p, body, tok) => call('POST', p, body, tok);
 let pass = 0, fail = 0;
-const t = (name, cond, extra = '') => { cond ? pass++ : fail++; console.log((cond ? 'PASS ' : 'FAIL ') + name + (cond ? '' : '  ' + extra)); };
+const t = (name, cond, extra = '') => { cond ? pass++ : fail++; console.log((cond ? 'PASS ' : 'FAIL ') + name + (cond ? '' : '  ' + JSON.stringify(extra))); };
+const login = async (phone, pin = '1234') => (await post('login', { phone, pin })).token;
 (async () => {
-  const P = await get('people'); const [chair, treas, sec, aud, m1, m2, m3, m4, m5, free] = P.map(p => p.address);
-  t('Ledger matches blockchain at start', (await get('verify')).ok);
-  let r = await post('loans/1/approve', { as: m1 }); t('Member cannot approve loans', !r.ok && /Role not permitted/.test(r.error), r.error);
-  r = await post('contributions', { as: m1, member: m1, amount: 5000, cycle: 9 }); t('Member cannot record contributions', !r.ok && /Role not permitted/.test(r.error), r.error);
-  r = await post('loans', { as: m5, amount: 1000000, months: 3 }); t('Loan above 3x savings is refused', !r.ok && /Above savings limit/.test(r.error), r.error);
-  r = await post('contributions/1/confirm', { as: m1 }); t('Member cannot confirm someone else\'s contribution', !r.ok && /Not your contribution/.test(r.error), r.error);
-  r = await post('loans/1/approve', { as: chair }); t('Chairperson approves loan', r.ok, r.error);
-  r = await post('loans/1/disburse', { as: treas }); t('Treasurer records payout', r.ok, r.error);
-  r = await post('loans/1/repay', { as: treas, amount: 99999999 }); t('Over-repayment refused', !r.ok && /Exceeds amount due/.test(r.error), r.error);
-  r = await post('loans/1/repay', { as: treas, amount: 21000 }); t('Full repayment accepted (20,000 + 5% interest)', r.ok, r.error);
-  const loans = await get('loans'); t('Loan marked Repaid in database', loans.find(l => l.id === 1).status === 'Repaid');
-  r = await post('members', { as: sec, address: free, full_name: 'Test Member', phone: '0788999999', national_id: '1199999999999999', role: 'Member' }); t('Secretary registers a new member', r.ok, r.error);
-  r = await post('members', { as: m1, address: free, full_name: 'X', phone: '1', national_id: '1' }); t('Member cannot register members', !r.ok);
-  t('Ledger still matches after new activity', (await get('verify')).ok);
-  const st = await get('state'); t('Pool = contributions + repaid - disbursed', st.pool === st.totalContributions + st.totalRepaid - st.totalDisbursed);
-  r = await post('audit', { as: aud }); t('Auditor result recorded on-chain', r.ok && r.report.ok, r.error);
-  r = await post('audit', { as: m2 }); t('Non-auditor cannot record audit', !r.ok);
+  // ---- access control
+  t('API needs a login', (await get('state')).status === 401);
+  t('Wrong PIN refused', (await post('login', { phone: '0788100001', pin: '9999' })).status === 401);
+  const [chair, treas, sec, aud, m1, m2, m3, m4, m5] = await Promise.all(['0788100001', '0788100002', '0788100003', '0788100004', '0788200001', '0788200002', '0788200003', '0788200004', '0788200005'].map(p => login(p)));
+  t('All demo accounts can log in', [chair, treas, sec, aud, m1, m2, m3, m4, m5].every(Boolean));
+  t('Phone formats are equivalent (+250 788 100 001)', !!(await login('+250 788 100 001')));
+  const A = Object.fromEntries((await get('members', chair)).data.map(m => [m.full_name, m.address]));
+  const [a1, a2, a3, a4, a5] = ['Ingabire Claudine', 'Niyonzima Jean Claude', 'Mukeshimana Alice', 'Bizimana Olivier', 'Uwimana Grace'].map(n => A[n]);
+  const mm = (await get('members', m1)).data;
+  t('Members cannot see other people\'s phone numbers', mm.find(x => x.address === a2).phone === undefined && mm.find(x => x.address === a1).phone === '0788200001');
+  t('Officers see phone numbers and masked IDs', (await get('members', treas)).data.every(x => x.phone) && !(await get('members', sec)).data[0].national_id.includes('1198'));
+  t('Ledger matches blockchain at start', (await get('verify', m1)).ok);
+
+  // ---- contract rules
+  let r = await post('loans/1/approve', {}, m1); t('Member cannot approve loans', !r.ok && /Role not permitted/.test(r.error), r);
+  r = await post('contributions', { member: a1, amount: 5000, cycle: 9 }, m1); t('Member cannot record contributions', !r.ok && /Role not permitted/.test(r.error), r);
+  r = await post('loans', { amount: 1000000, months: 3 }, m5); t('Loan above 3x savings refused', !r.ok && /Above savings limit/.test(r.error), r);
+  r = await post('contributions/1/confirm', {}, m1); t('Cannot confirm someone else\'s contribution', !r.ok && /Not your contribution/.test(r.error), r);
+
+  // ---- loan, late fee, repayment
+  r = await post('loans/1/approve', {}, chair); t('Chairperson approves loan', r.ok, r);
+  r = await post('loans/1/disburse', {}, treas); t('Treasurer records payout', r.ok, r);
+  r = await post('loans/1/late-fee', {}, chair); t('No late fee before the due date', !r.ok && /not overdue/.test(r.error), r);
+  r = await post('dev/advance-time', { days: 70 }, m1); t('Only the chairperson can move the demo clock', !r.ok);
+  r = await post('dev/advance-time', { days: 70 }, chair); t('Demo clock moves forward 70 days', r.ok, r);
+  r = await post('loans/1/late-fee', {}, treas); t('Treasurer cannot add late fees', !r.ok && /Role not permitted/.test(r.error), r);
+  r = await post('loans/1/late-fee', {}, chair); t('Chairperson adds 2% late fee', r.ok, r);
+  const L = (await get('loans', m1)).data.find(l => l.id === 1); t('Amount due = 20,000 + 5% + 2% late fee = 21,400', L.total_due === 21400 && L.late_fees === 400, L);
+  r = await post('loans/1/repay', { amount: 99999999 }, treas); t('Over-repayment refused', !r.ok && /Exceeds amount due/.test(r.error), r);
+  r = await post('loans/1/repay', { amount: 21400 }, treas); t('Full repayment accepted', r.ok, r);
+  t('Loan marked Repaid', (await get('loans', m1)).data.find(l => l.id === 1).status === 'Repaid');
+
+  // ---- penalties
+  r = await post('penalties', { member: a4, amount: 3000, reason: 'Missed contribution' }, treas); t('Treasurer cannot charge penalties', !r.ok && /Role not permitted/.test(r.error), r);
+  r = await post('penalties', { member: a4, amount: 3000, reason: 'Missed contribution' }, chair); t('Chairperson charges a penalty', r.ok, r);
+  const pen = (await get('penalties', m4)).data[0]; t('Penalty visible to the member, unpaid', pen.amount === 3000 && !pen.paid, pen);
+  r = await post(`penalties/${pen.id}/pay`, {}, treas); t('Treasurer records penalty payment', r.ok, r);
+  r = await post(`penalties/${pen.id}/pay`, {}, treas); t('Penalty cannot be paid twice', !r.ok && /Already paid/.test(r.error), r);
+
+  // ---- rotation
+  let rot = (await get('rotation', m1)).data || (await get('rotation', m1));
+  rot = await get('rotation', m1);
+  const c2 = rot.cycles.find(c => c.cycle === 2); t('Rotation shows cycle 2 pot of 20,000 for the 2nd member', c2.pot === 20000 && c2.beneficiary_name === 'Niyonzima Jean Claude' && c2.status === 'Open', c2);
+  r = await post('rotation/2/approve', {}, treas); t('Treasurer cannot approve payouts', !r.ok && /Role not permitted/.test(r.error), r);
+  r = await post('rotation/2/pay', {}, treas); t('Payout needs approval first', !r.ok && /Not approved/.test(r.error), r);
+  r = await post('rotation/2/approve', {}, chair); t('Chairperson approves payout', r.ok, r);
+  r = await post('rotation/2/pay', {}, treas); t('Treasurer records payout to the beneficiary', r.ok, r);
+  t('Cycle 2 shows as Paid', (await get('rotation', m1)).cycles.find(c => c.cycle === 2).status === 'Paid');
+  r = await post('rotation/order', { random: true }, chair); t('Rotation order locked after payouts begin', !r.ok && /already started/.test(r.error), r);
+
+  // ---- registration, temporary PIN, change PIN
+  r = await post('members', { full_name: 'X', phone: '0788300001', national_id: '1' }, m1); t('Member cannot register members', !r.ok && /Only secretary/.test(r.error), r);
+  t('Failed registration leaves no trace', !(await get('members', chair)).data.some(m => m.full_name === 'X'));
+  r = await post('members', { full_name: 'Test Member', phone: '+250 788 300 002', national_id: '1199999999999999' }, sec); t('Secretary registers member and gets a temporary PIN', r.ok && /^\d{6}$/.test(r.tempPin), r);
+  const temp = r.tempPin;
+  r = await post('members', { full_name: 'Dup', phone: '0788300002', national_id: '1' }, sec); t('Duplicate phone number refused', !r.ok && /already registered/.test(r.error), r);
+  let nl = await post('login', { phone: '0788300002', pin: temp }); t('New member logs in with the temporary PIN', nl.ok && nl.mustChange, nl);
+  t('Must choose a new PIN before using the app', (await get('state', nl.token)).status === 403);
+  r = await post('pin', { old_pin: temp, new_pin: temp }, nl.token); t('New PIN must differ', !r.ok);
+  r = await post('pin', { old_pin: temp, new_pin: '4821' }, nl.token); t('PIN changed', r.ok, r);
+  t('App works after PIN change', (await get('state', nl.token)).ok);
+  t('Old PIN no longer works', (await post('login', { phone: '0788300002', pin: temp })).status === 401);
+  for (let i = 0; i < 5; i++) await post('login', { phone: '0788300002', pin: '0000' });
+  t('Account locks after 5 wrong PINs', (await post('login', { phone: '0788300002', pin: '4821' })).status === 429);
+  t('Logout ends the session', (await post('logout', {}, m2)).ok && (await get('state', m2)).status === 401);
+
+  // ---- integrity and audit
+  t('Ledger still matches after all activity', (await get('verify', m1)).ok);
+  const st = (await get('state', m1)); t('Fund = contributions + repaid + penalties - loans - payouts', st.pool === st.totalContributions + st.totalRepaid + st.totalPenaltiesPaid - st.totalDisbursed - st.totalPayouts, st);
+  r = await post('audit', {}, aud); t('Auditor result recorded on-chain', r.ok && r.report.ok, r);
+  r = await post('audit', {}, m3); t('Non-auditor cannot record audit', !r.ok);
   console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })();
