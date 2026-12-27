@@ -96,6 +96,17 @@ const login = async (phone, pin = '1234') => (await post('login', { phone, pin }
   r = await post('momo/request', { purpose: 'repayment', loan_id: 0, amount: 99999999 }, m1); t('Cannot overpay a loan via MoMo', !r.ok, r);
   t('Members see only their own MoMo payments', (await get('momo', m5)).data.every(x => x.member === a5) && (await get('momo', treas)).data.length >= 4);
 
+  // ---- reports
+  const dl = async (p, tok) => { const r = await fetch(B + '/' + p, { headers: { authorization: 'Bearer ' + tok } }); const b = Buffer.from(await r.arrayBuffer()); return { status: r.status, type: r.headers.get('content-type'), b }; };
+  let d = await dl('reports/statement.pdf', m1); t('Member downloads own statement PDF', d.status === 200 && d.b.slice(0, 4).toString() === '%PDF' && d.b.length > 2000, d.status);
+  d = await dl('reports/statement.pdf?member=' + a2, m1); t('Member cannot download another member\'s statement', d.status === 403);
+  d = await dl('reports/summary.pdf', m1); t('Member cannot download the group summary', d.status === 403);
+  d = await dl('reports/summary.pdf', treas); t('Treasurer downloads group summary PDF', d.status === 200 && d.b.slice(0, 4).toString() === '%PDF');
+  d = await dl('reports/ledger.xlsx', aud); t('Auditor downloads Excel ledger (valid .xlsx)', d.status === 200 && d.b.slice(0, 2).toString() === 'PK' && d.b.length > 4000, d.status);
+  d = await dl('reports/ledger.xlsx', m1); t('Member cannot download the ledger workbook', d.status === 403);
+  d = await dl(`momo/${mid}/receipt.pdf`, m5); t('Member downloads own MoMo receipt PDF', d.status === 200 && d.b.slice(0, 4).toString() === '%PDF');
+  d = await dl(`momo/${mid}/receipt.pdf`, m4); t('Another member cannot download my receipt', d.status !== 200);
+
   // ---- integrity and audit
   t('Ledger still matches after all activity', (await get('verify', m1)).ok);
   const st = (await get('state', m1)); t('Fund = contributions + repaid + penalties - loans - payouts', st.pool === st.totalContributions + st.totalRepaid + st.totalPenaltiesPaid - st.totalDisbursed - st.totalPayouts, st);

@@ -2,6 +2,7 @@
 // native-module notice (it falls back to pure JavaScript automatically).
 const P = require('./paths');
 exports.startChain = async (port = 8545) => {
+  require('events').EventEmitter.defaultMaxListeners = 100;   // ganache's HTTP layer adds one listener per new connection
   const keep = { l: console.log, e: console.error, w: console.warn };
   console.log = console.error = console.warn = () => {};
   try {
