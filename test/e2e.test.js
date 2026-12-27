@@ -1,4 +1,4 @@
-// End-to-end tests against a running app:  npm test   (BASE=http://localhost:3100/api to change the address)
+// End-to-end tests against a running app (start it with RATE_LIMIT=1000):  npm test   (BASE=http://localhost:3100/api to change the address)
 const B = process.env.BASE || 'http://localhost:3000/api';
 const call = async (method, p, body, token) => { const r = await fetch(B + '/' + p, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({})); return { ok: r.ok, status: r.status, ...(Array.isArray(j) ? { data: j } : j) }; };
@@ -72,6 +72,29 @@ const login = async (phone, pin = '1234') => (await post('login', { phone, pin }
   for (let i = 0; i < 5; i++) await post('login', { phone: '0788300002', pin: '0000' });
   t('Account locks after 5 wrong PINs', (await post('login', { phone: '0788300002', pin: '4821' })).status === 429);
   t('Logout ends the session', (await post('logout', {}, m2)).ok && (await get('state', m2)).status === 401);
+
+  // ---- Mobile Money simulation
+  const a5loans = (await get('loans', m5)).data;
+  r = await post('momo/request', { purpose: 'contribution', amount: 5000, cycle: 4 }, m5); t('MoMo contribution request is created pending', r.ok && r.status === 'pending' && r.simulated, r);
+  const mid = r.id;
+  r = await post('momo/request', { purpose: 'contribution', amount: 5000, cycle: 4 }, m5); t('Cannot create a duplicate pending request', !r.ok && /already have a pending/.test(r.error), r);
+  r = await post(`momo/${mid}/respond`, { approve: true, momo_pin: '12' }, m5); t('MoMo PIN must be 5 digits', !r.ok, r);
+  r = await post(`momo/${mid}/respond`, { approve: true, momo_pin: '12345' }, m4); t('Another member cannot approve my payment', !r.ok, r);
+  const before = (await get('state', m5)).totalContributions;
+  r = await post(`momo/${mid}/respond`, { approve: true, momo_pin: '12345' }, m5); t('Approved MoMo payment succeeds with a receipt number', r.ok && r.status === 'success' && /^RCPT-\d{6}$/.test(r.receipt_no), r);
+  t('Payment appears on the blockchain totals', (await get('state', m5)).totalContributions === before + 5000);
+  const lastC = (await get('contributions', m5)).data[0]; t('Contribution recorded, already confirmed by the member', lastC.amount === 5000 && lastC.cycle === 4 && lastC.confirmed === 1 && lastC.tx_hash === r.tx_hash, lastC);
+  r = await post(`momo/${mid}/respond`, { approve: true, momo_pin: '12345' }, m5); t('A payment cannot be approved twice', !r.ok, r);
+  r = await post('momo/request', { purpose: 'penalty', penalty_id: 1 }, m1); t('Cannot pay someone else\'s penalty', !r.ok && /not your/.test(r.error), r);
+  const pend = (await get('penalties', m4)).data.find(x => x.member === a4 && !x.paid);
+  r = await post('momo/request', { purpose: 'penalty', penalty_id: pend.id }, m4); const pid = r.id; t('Penalty MoMo request uses the exact penalty amount', r.ok && r.amount === pend.amount, r);
+  r = await post(`momo/${pid}/respond`, { approve: false }, m4); t('Member can decline on the phone', r.ok && r.status === 'declined', r);
+  r = await post('momo/request', { purpose: 'penalty', penalty_id: pend.id }, m4); r = await post(`momo/${r.id}/respond`, { approve: true, momo_pin: '54321' }, m4);
+  t('Penalty paid through MoMo is marked paid on-chain', r.status === 'success' && (await get('penalties', m4)).data.find(x => x.id === pend.id).paid === 1, r);
+  r = await post('momo/request', { purpose: 'repayment', loan_id: 0, amount: 1000 }, m1); const lr = r;
+  r = await post(`momo/${lr.id}/respond`, { approve: true, momo_pin: '11111' }, m1); t('Loan repayment through MoMo reduces the balance', r.status === 'success' && (await get('loans', m1)).data.find(l => l.id === 0).repaid === 16000, r);
+  r = await post('momo/request', { purpose: 'repayment', loan_id: 0, amount: 99999999 }, m1); t('Cannot overpay a loan via MoMo', !r.ok, r);
+  t('Members see only their own MoMo payments', (await get('momo', m5)).data.every(x => x.member === a5) && (await get('momo', treas)).data.length >= 4);
 
   // ---- integrity and audit
   t('Ledger still matches after all activity', (await get('verify', m1)).ok);

@@ -8,14 +8,14 @@ app.use((req, res, next) => { res.set({ 'X-Content-Type-Options': 'nosniff', 'Re
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 app.use(express.json({ limit: '50kb' }));
 
-// Public-hosting safety: optional read-only mode and a per-IP limit on actions (60 per minute).
+// Public-hosting safety: optional read-only mode and a per-IP limit on actions (RATE_LIMIT, default 60 per minute).
 const hits = new Map();
 setInterval(() => hits.clear(), 10 * 60 * 1000).unref();
 const ALWAYS_OK = ['/login', '/logout', '/pin'];
 app.use('/api', (req, res, next) => {
   if (req.method !== 'POST') return next();
   const now = Date.now(), a = (hits.get(req.ip) || []).filter(t => now - t < 60000);
-  if (a.length >= 60) return res.status(429).json({ error: 'Too many actions. Wait a minute and try again.' });
+  if (a.length >= (+process.env.RATE_LIMIT || 60)) return res.status(429).json({ error: 'Too many actions. Wait a minute and try again.' });
   a.push(now); hits.set(req.ip, a);
   if (process.env.READ_ONLY === '1' && !ALWAYS_OK.includes(req.path)) return res.status(403).json({ error: 'This public copy is read-only. Run your own copy to record transactions.' });
   next();
