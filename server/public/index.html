@@ -4,198 +4,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IkiminaLink Smart Savings</title>
-<meta name="theme-color" content="#1F5B3A"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icon.svg">
-<style>
-:root{--paper:#F3F6F4;--card:#fff;--ink:#12211A;--mute:#5C6B63;--line:#D3DCD6;--green:#1F5B3A;--green-2:#E3EFE7;--sky:#0E7FB5;--sun:#F2C230;--sun-2:#FBF1CC;--red:#B3261E;--red-2:#F8E1DF;
---f:'Avenir Next','Segoe UI Variable','Segoe UI',system-ui,-apple-system,Roboto,'Helvetica Neue',sans-serif}
-@media (prefers-color-scheme:dark){:root{--paper:#0F1713;--card:#17231D;--ink:#E7EFEA;--mute:#93A69B;--line:#2B3B33;--green:#6CC391;--green-2:#1B3426;--sky:#5BB8E3;--sun:#F2C230;--sun-2:#3A3216;--red:#F08A83;--red-2:#3B1E1C}}
-*{box-sizing:border-box}html{scroll-padding-top:12px}
-body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 var(--f);display:grid;grid-template-columns:280px 1fr;min-height:100vh}
-aside{background:var(--card);border-right:1px solid var(--line);padding:20px 16px;position:sticky;top:0;height:100vh;overflow:auto}
-h1{font-size:20px;margin:0 0 2px;letter-spacing:-.01em}h2{font-size:17px;margin:0 0 12px}h3{font-size:15px;margin:0 0 8px}
-.sub{color:var(--mute);font-size:13px;margin:0 0 18px}
-.who{display:block;width:100%;text-align:left;border:1px solid transparent;background:none;padding:8px 10px;border-radius:8px;cursor:pointer;color:inherit;font:inherit}
-.who:hover{background:var(--paper)}.who.on{background:var(--green-2);border-color:var(--green)}
-.who small{display:block;color:var(--mute);font-size:12px}
-.grp{font-size:12px;color:var(--mute);margin:14px 10px 4px}
-main{padding:24px 32px;max-width:1100px;width:100%}
-.top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:16px}
-.addr{font-size:12px;color:var(--mute);word-break:break-all}
-/* ledger strip - the one memorable element */
-.strip{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:16px;margin-bottom:20px}
-.strip .row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
-.cells{display:flex;gap:3px;flex-wrap:wrap}
-.cell{width:14px;height:34px;background:var(--green);opacity:.85;border-radius:1px}
-.cell.bad{background:var(--red);opacity:1}.cell.unk{background:var(--line)}
-.cell.sun{background:var(--sun)}
-.status{font-weight:700}.status.ok{color:var(--green)}.status.bad{color:var(--red)}
-button.act,.btn{font:inherit;font-weight:500;background:var(--green);color:#fff;border:0;padding:8px 14px;border-radius:6px;cursor:pointer}
-@media (prefers-color-scheme:dark){button.act,.btn{color:#0F1713}}
-button.act:disabled{opacity:.5;cursor:wait}
-button.ghost{background:none;color:var(--green);border:1px solid var(--green)}
-button.warn{background:var(--red);color:#fff}
-.issues{margin:12px 0 0;padding:0;list-style:none}.issues li{background:var(--red-2);border-left:3px solid var(--red);padding:8px 12px;margin-top:6px;font-size:14px}
-nav{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:18px;flex-wrap:wrap}
-nav button{font:inherit;background:none;border:0;border-bottom:2px solid transparent;padding:8px 14px;cursor:pointer;color:var(--mute)}
-nav button.on{color:var(--ink);border-color:var(--green);font-weight:700}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:20px}
-.stat{background:var(--card);border:1px solid var(--line);padding:12px 14px;border-radius:6px}
-.stat b{display:block;font-size:22px;letter-spacing:-.01em}.stat span{color:var(--mute);font-size:13px}
-table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);font-size:14px}
-th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}
-th{color:var(--mute);font-weight:500;font-size:13px}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
-.wrap{overflow-x:auto}
-.tag{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;background:var(--green-2);color:var(--green)}
-.tag.p{background:var(--sun-2);color:#7a5c00}.tag.r{background:var(--red-2);color:var(--red)}
-@media (prefers-color-scheme:dark){.tag.p{color:var(--sun)}}
-form{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:14px;margin-bottom:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;align-items:end}
-form h3{grid-column:1/-1;margin:0}
-label{font-size:13px;color:var(--mute);display:block}
-input,select,textarea{width:100%;font:inherit;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);margin-top:3px}
-input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
-.hash{font-size:12px;color:var(--mute)}
-.note{color:var(--mute);font-size:13px;margin:0 0 12px}
-#toast{position:fixed;right:16px;bottom:16px;max-width:380px;padding:12px 16px;border-radius:6px;background:var(--ink);color:var(--paper);display:none;z-index:9}
-#toast.err{background:var(--red);color:#fff}
-.ev{font-size:13px;display:grid;grid-template-columns:70px 170px 1fr;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
-.ev code{font-size:12px;color:var(--mute);word-break:break-all}
-#asel{display:none}
-@media (max-width:820px){body{grid-template-columns:1fr}aside{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:12px 16px}
- #people{display:none}#asel{display:block}.sub{margin-bottom:10px}main{padding:16px}.cell{width:10px;height:26px}
- nav{flex-wrap:nowrap;overflow-x:auto}nav button{white-space:nowrap}.ev{grid-template-columns:1fr}.stat b{font-size:19px}}
-.cell{cursor:help}
-@media (prefers-reduced-motion:no-preference){.cell{transition:background .3s}}
-</style>
+<meta name="theme-color" content="#1F5B3A">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icon.svg">
+<link rel="stylesheet" href="/css/app.css">
 </head>
 <body>
 <noscript>IkiminaLink needs JavaScript to run.</noscript>
-<aside>
-  <h1>IkiminaLink</h1>
-  <p class="sub">Smart savings for community groups</p>
-  <label class="sub" style="display:block">Acting as<select id="asel" aria-label="Acting as"></select></label>
-  <div id="people"></div>
-</aside>
-<main>
-  <div class="top"><div><h2 id="gname" style="font-size:24px;margin:0">…</h2><div class="addr" id="gaddr"></div></div>
-    <div>Acting as <b id="actname">—</b> <span class="tag" id="actrole"></span></div></div>
-
-  <section class="strip" aria-label="Ledger check">
-    <div class="row"><div><div class="status" id="vstatus">Ledger not checked yet</div><div class="hash" id="vsub">Each bar is one record (contribution, loan or member profile). Bars turn red if the database no longer matches the blockchain.</div></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="act ghost" id="vbtn">Check ledger</button><button class="act" id="vaudit" hidden>Check and record as auditor</button></div></div>
-    <div class="cells" id="cells"></div>
-    <ul class="issues" id="issues"></ul>
-  </section>
-
-  <nav id="tabs"></nav>
-  <div id="view"></div>
-</main>
-<div id="toast" role="status"></div>
-<script>
-const $=s=>document.querySelector(s), fmt=n=>Number(n).toLocaleString('en-US')+' RWF';
-let people=[], me=null, tab='Summary', data={}, last=null;
-const TABS=['Summary','Members','Contributions','Loans','Meetings','Audit'];
-const short=a=>a?a.slice(0,6)+'…'+a.slice(-4):'';
-const when=t=>new Date(t*1000).toLocaleString();
-const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-async function api(path,body){const r=await fetch('/api/'+path,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({as:me.address,...body})}:undefined);
-  const j=await r.json(); if(!r.ok) throw new Error(j.error||'Request failed'); return j}
-function toast(m,err){const t=$('#toast');t.textContent=m;t.className=err?'err':'';t.style.display='block';clearTimeout(t._t);t._t=setTimeout(()=>t.style.display='none',err?6000:3000)}
-async function act(fn,msg){try{await fn();toast(msg||'Recorded on the blockchain');await load()}catch(e){toast(e.message,true)}}
-
-async function load(){
-  [people,data.state,data.members,data.contributions,data.loans,data.repayments,data.meetings,data.audit,data.events]=await Promise.all(
-    ['people','state','members','contributions','loans','repayments','meetings','audit','events'].map(p=>api(p)));
-  if(!me) me=people.find(p=>p.role==='Chairperson')||people[0]; else me=people.find(p=>p.address===me.address);
-  drawPeople();drawTabs();drawView();drawCells();
-  $('#gname').textContent=data.state.groupName;$('#gaddr').textContent='Contract '+data.state.contract+' · block '+data.state.block;
-  $('#actname').textContent=me.name;$('#actrole').textContent=me.role;$('#vaudit').hidden=me.role!=='Auditor';
-}
-function drawPeople(){
-  const groups={Officers:p=>['Chairperson','Treasurer','Secretary','Auditor'].includes(p.role),Members:p=>p.role==='Member',Unregistered:p=>p.role==='None'||p.role==='Pending'};
-  $('#people').innerHTML=Object.entries(groups).map(([g,f])=>{const l=people.filter(f);return l.length?`<div class="grp">${g}</div>`+l.map(p=>`<button class="who ${p.address===me.address?'on':''}" data-a="${p.address}">${esc(p.name)}<small>${p.role==='None'?'Not registered':p.role} · ${short(p.address)}</small></button>`).join(''):''}).join('');
-  document.querySelectorAll('.who').forEach(b=>b.onclick=()=>{me=people.find(p=>p.address===b.dataset.a);load()});
-  const sel=$('#asel');sel.innerHTML=people.map(p=>`<option value="${p.address}" ${p.address===me.address?'selected':''}>${esc(p.name)} — ${p.role==='None'?'not registered':p.role}</option>`).join('');
-  sel.onchange=()=>{me=people.find(p=>p.address===sel.value);load()};
-}
-function drawTabs(){$('#tabs').innerHTML=TABS.map(t=>`<button class="${t===tab?'on':''}" data-t="${t}">${t}</button>`).join('');
-  document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;drawTabs();drawView()})}
-function drawCells(){
-  const bad=new Set(),extra=[];
-  (last?.issues||[]).forEach(i=>{const t=i.type;
-    if(t.includes('CONTRIBUTION')&&i.id!==undefined&&t!=='MISSING_CONTRIBUTION')bad.add('c'+i.id);
-    else if(t.startsWith('LOAN')&&t!=='MISSING_LOAN')bad.add('l'+i.id);
-    else if(t==='PROFILE_ALTERED')bad.add('p'+String(i.id).toLowerCase());
-    else extra.push(i.detail)});
-  const recs=[...data.contributions.slice().reverse().map(c=>({k:'c'+c.id,t:`Contribution #${c.id} · ${c.full_name} · ${fmt(c.amount)}`})),
-    ...data.loans.slice().reverse().map(l=>({k:'l'+l.id,t:`Loan #${l.id} · ${l.full_name} · ${fmt(l.principal)}`})),
-    ...data.members.filter(m=>m.chain_hash&&/[1-9a-f]/.test(m.chain_hash.slice(2))).map(m=>({k:'p'+m.address,t:`Profile · ${m.full_name}`}))].slice(-120);
-  const cls=r=>!last?'unk':(bad.has(r.k)?'bad':'');
-  $('#cells').innerHTML=recs.map(r=>`<div class="cell ${cls(r)}" title="${esc(r.t)}"></div>`).join('')+extra.map(t=>`<div class="cell bad" title="${esc(t)}"></div>`).join('');
-}
-$('#vbtn').onclick=async()=>{try{await runCheck(await api('verify'))}catch(e){toast(e.message,true)}};
-$('#vaudit').onclick=()=>act(async()=>{const r=await api('audit',{});await runCheck(r.report)},'Audit result recorded on the blockchain');
-async function runCheck(v){last=v;$('#vstatus').textContent=v.ok?'Database matches the blockchain':v.issues.length+' record'+(v.issues.length>1?'s':'')+' differ from the blockchain';
-  $('#vstatus').className='status '+(v.ok?'ok':'bad');
-  $('#vsub').textContent=`Checked ${v.checks.contributions} contributions, ${v.checks.loans} loans, ${v.checks.profiles} member profiles at ${new Date(v.checkedAt).toLocaleTimeString()}.`;
-  $('#issues').innerHTML=v.issues.map(i=>`<li>${esc(i.detail)}</li>`).join('');drawCells()}
-
-const tag=s=>`<span class="tag ${['Requested','Approved','Pending'].includes(s)?'p':s==='Rejected'?'r':''}">${s}</span>`;
-function drawView(){
-  const s=data.state,v=$('#view'),role=me.role,mine=me.address.toLowerCase();
-  const memOpts=data.members.filter(m=>m.role==='Member'&&m.active).map(m=>`<option value="${m.address}">${esc(m.full_name)}</option>`).join('');
-  if(tab==='Summary'){
-    v.innerHTML=`<div class="stats">
-      <div class="stat"><b>${fmt(s.pool)}</b><span>Available in the group fund</span></div>
-      <div class="stat"><b>${fmt(s.totalContributions)}</b><span>Saved by members</span></div>
-      <div class="stat"><b>${fmt(s.totalDisbursed-s.totalRepaid)}</b><span>Out on loan (net of repayments)</span></div>
-      <div class="stat"><b>${s.members}</b><span>Active people · ${s.openLoans} open loans</span></div></div>
-      <p class="note">Share ${fmt(s.contributionAmount)} per cycle · interest ${s.interestBps/100}% flat · loans up to ${s.maxLoanMultiple}× a member's savings.</p>
-      <h3>Latest events on the blockchain</h3>${data.events.slice(0,12).map(e=>`<div class="ev"><span>Block ${e.block}</span><b>${e.name}</b><code>${e.tx_hash}</code></div>`).join('')}`;
-  }
-  if(tab==='Members'){
-    const free=people.filter(p=>p.role==='None');
-    v.innerHTML=(['Secretary','Chairperson'].includes(role)?`<form id="f"><h3>Register a member</h3>
-      <label>Wallet<select name="address">${free.map(p=>`<option value="${p.address}">${short(p.address)} (${p.name})</option>`).join('')||'<option value="">No free demo wallets</option>'}</select></label>
-      <label>Full name<input name="full_name" required></label><label>Phone<input name="phone" required></label><label>National ID<input name="national_id" required></label>
-      <button class="act">Register member</button></form><p class="note">Name, phone and ID stay in the database. Only a fingerprint (hash) goes on the blockchain.</p>`:`<p class="note">Only the secretary or chairperson can register members.</p>`)+
-      `<div class="wrap"><table><tr><th>Name</th><th>Role</th><th>Phone</th><th>National ID</th><th class="n">Saved</th><th>Profile fingerprint</th></tr>${data.members.map(m=>`<tr><td>${esc(m.full_name)}</td><td>${m.role}</td><td>${esc(m.phone)}</td><td>${esc(m.national_id)}</td><td class="n">${fmt(m.saved)}</td><td class="hash">${short(m.chain_hash)}</td></tr>`).join('')}</table></div>`;
-    const f=$('#f');if(f)f.onsubmit=e=>{e.preventDefault();const b=Object.fromEntries(new FormData(f));act(()=>api('members',{...b,role:'Member'}),'Member registered')};
-  }
-  if(tab==='Contributions'){
-    v.innerHTML=(role==='Treasurer'?`<form id="f"><h3>Record a contribution</h3><label>Member<select name="member">${memOpts}</select></label>
-      <label>Amount (RWF)<input name="amount" type="number" min="1" value="${s.contributionAmount}"></label><label>Cycle<input name="cycle" type="number" min="1" value="4"></label><button class="act">Record contribution</button></form>`:
-      `<p class="note">${role==='Member'?'Confirm each contribution the treasurer records for you.':'Only the treasurer records contributions; members confirm them.'}</p>`)+
-      `<div class="wrap"><table><tr><th>#</th><th>Member</th><th class="n">Amount</th><th>Cycle</th><th>Date</th><th>Member confirmed</th><th>Transaction</th></tr>${data.contributions.map(c=>`<tr><td>${c.id}</td><td>${esc(c.full_name)}</td><td class="n">${fmt(c.amount)}</td><td>${c.cycle}</td><td>${when(c.ts)}</td>
-      <td>${c.confirmed?tag('Confirmed'):(c.member===mine?`<button class="act" data-c="${c.id}">Confirm</button>`:tag('Pending'))}</td><td class="hash">${short(c.tx_hash)}</td></tr>`).join('')}</table></div>`;
-    const f=$('#f');if(f)f.onsubmit=e=>{e.preventDefault();const b=Object.fromEntries(new FormData(f));act(()=>api('contributions',{member:b.member,amount:+b.amount,cycle:+b.cycle}))};
-    document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>act(()=>api(`contributions/${b.dataset.c}/confirm`,{}),'Contribution confirmed'));
-  }
-  if(tab==='Loans'){
-    const mm=data.members.find(m=>m.address===mine);
-    v.innerHTML=(role==='Member'?`<form id="f"><h3>Request a loan</h3><p class="note" style="grid-column:1/-1;margin:0">You have saved ${fmt(mm?mm.saved:0)}. You can borrow up to ${fmt((mm?mm.saved:0)*s.maxLoanMultiple)}.</p>
-      <label>Amount (RWF)<input name="amount" type="number" min="1" required></label><label>Months<input name="months" type="number" min="1" max="24" value="3"></label><button class="act">Request loan</button></form>`:'')+
-      `<div class="wrap"><table><tr><th>#</th><th>Borrower</th><th class="n">Loan</th><th class="n">To repay</th><th class="n">Repaid</th><th>Months</th><th>Status</th><th>Action</th></tr>${data.loans.map(l=>{
-        let a='';
-        if(role==='Chairperson'&&l.status==='Requested')a=`<button class="act" data-l="approve" data-id="${l.id}">Approve</button> <button class="act warn" data-l="reject" data-id="${l.id}">Reject</button>`;
-        if(role==='Treasurer'&&l.status==='Approved')a=`<button class="act" data-l="disburse" data-id="${l.id}">Record payout</button>`;
-        if(role==='Treasurer'&&l.status==='Disbursed')a=`<input type="number" min="1" placeholder="Amount" style="width:110px" id="r${l.id}"> <button class="act" data-l="repay" data-id="${l.id}">Record repayment</button>`;
-        return `<tr><td>${l.id}</td><td>${esc(l.full_name)}</td><td class="n">${fmt(l.principal)}</td><td class="n">${fmt(l.total_due)}</td><td class="n">${fmt(l.repaid)}</td><td>${l.months}</td><td>${tag(l.status)}${l.reason?` <span class="hash">${esc(l.reason)}</span>`:''}</td><td>${a}</td></tr>`}).join('')}</table></div>`;
-    const f=$('#f');if(f)f.onsubmit=e=>{e.preventDefault();const b=Object.fromEntries(new FormData(f));act(()=>api('loans',{amount:+b.amount,months:+b.months}),'Loan requested')};
-    document.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{const id=b.dataset.id,k=b.dataset.l;
-      act(()=>api(`loans/${id}/${k}`,k==='repay'?{amount:+$('#r'+id).value}:k==='reject'?{reason:'Does not meet group rules'}:{}),'Loan '+k+' recorded')});
-  }
-  if(tab==='Meetings'){
-    v.innerHTML=(role==='Secretary'?`<form id="f"><h3>Record a meeting</h3><label>Title<input name="title" required></label><label style="grid-column:1/-1">Minutes<textarea name="minutes" rows="3" required></textarea></label><button class="act">Save minutes</button></form>`:'<p class="note">Only the secretary records meetings. The blockchain keeps a fingerprint of the minutes so they cannot be rewritten later.</p>')+
-      `<div class="wrap"><table><tr><th>Date</th><th>Title</th><th>Minutes</th><th>Fingerprint</th></tr>${data.meetings.map(m=>`<tr><td>${when(m.ts)}</td><td>${esc(m.title)}</td><td>${esc(m.minutes_text||'')}</td><td class="hash">${short(m.minutes_hash)}</td></tr>`).join('')}</table></div>`;
-    const f=$('#f');if(f)f.onsubmit=e=>{e.preventDefault();act(()=>api('meetings',Object.fromEntries(new FormData(f))),'Minutes saved')};
-  }
-  if(tab==='Audit'){
-    v.innerHTML=(role==='Auditor'?'<p class="note">Use “Check and record as auditor” above. The result is written to the blockchain under your name.</p>':'<p class="note">Auditor results appear here. Anyone can run “Check ledger” above.</p>')+
-      `<div class="wrap"><table><tr><th>Date</th><th>Auditor</th><th>Check</th><th>Result</th><th>Note</th></tr>${data.audit.map(a=>`<tr><td>${when(a.ts)}</td><td>${esc(a.full_name)}</td><td>${a.kind}</td><td>${a.ok?tag('Passed'):'<span class="tag r">Failed</span>'}</td><td>${esc(a.note)}</td></tr>`).join('')}</table></div>`;
-  }
-}
-load().catch(e=>toast('Cannot reach the server: '+e.message,true));
-setInterval(()=>{if(!document.hidden&&!document.activeElement.matches('input,textarea,select'))load().catch(()=>{})},8000);
-</script>
+<div id="app"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="/js/i18n.js"></script>
+<script src="/js/core.js"></script>
+<script src="/js/v-summary.js"></script>
+<script src="/js/v-members.js"></script>
+<script src="/js/v-money.js"></script>
+<script src="/js/v-rotation.js"></script>
+<script src="/js/v-momo.js"></script>
+<script src="/js/v-records.js"></script>
+<script src="/js/v-reports.js"></script>
+<script>App.boot();</script>
 </body>
 </html>
