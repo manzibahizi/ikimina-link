@@ -13,22 +13,34 @@ contract IkiminaLink {
     struct Loan {
         address borrower; uint256 principal; uint256 totalDue; uint256 repaid;
         uint16 months; LoanStatus status; address approver; uint256 requestedAt;
+        uint256 dueAt; uint256 lastLateFeeAt;
     }
+    struct Penalty { address member; uint256 amount; string reason; bool paid; uint256 timestamp; }
+    struct Payout { address beneficiary; uint256 amount; bool approved; bool paid; }
 
     string public groupName;
     uint256 public contributionAmount;   // fixed share per cycle (RWF)
     uint16  public interestBps;          // flat interest, basis points (500 = 5%)
     uint8   public maxLoanMultiple;      // loan <= multiple * member savings
+    uint16  public lateFeeBps;           // fee on principal for each 30 days a loan is overdue (200 = 2%)
 
     uint256 public totalContributions;
     uint256 public totalDisbursed;
     uint256 public totalRepaid;
     uint256 public totalInterestDue;
+    uint256 public totalPenaltiesPaid;
+    uint256 public totalLateFees;
+    uint256 public totalPayouts;         // rotating-savings payouts already paid
 
     mapping(address => MemberInfo) public members;
     address[] public memberList;
     Contribution[] public contributions;
     Loan[] public loans;
+    Penalty[] public penalties;
+    address[] public payoutOrder;                       // rotation order (ikimina "gusaranganya")
+    mapping(uint256 => Payout) public payouts;          // cycle => payout
+    mapping(uint256 => uint256) public cycleTotal;      // cycle => contributions recorded
+    uint256 public payoutsPaidCount;
 
     event MemberRegistered(address indexed member, Role role, bytes32 profileHash);
     event RoleChanged(address indexed member, Role role);
@@ -38,7 +50,13 @@ contract IkiminaLink {
     event LoanRequested(uint256 indexed id, address indexed borrower, uint256 amount, uint16 months);
     event LoanApproved(uint256 indexed id, address indexed approver);
     event LoanRejected(uint256 indexed id, address indexed approver, string reason);
-    event LoanDisbursed(uint256 indexed id, uint256 amount);
+    event LoanDisbursed(uint256 indexed id, uint256 amount, uint256 dueAt);
+    event LateFeeApplied(uint256 indexed id, uint256 fee, uint256 newTotalDue);
+    event PenaltyCharged(uint256 indexed id, address indexed member, uint256 amount, string reason);
+    event PenaltyPaid(uint256 indexed id, address indexed member, uint256 amount);
+    event PayoutOrderSet(address[] order);
+    event PayoutApproved(uint256 indexed cycle, address indexed beneficiary, uint256 amount);
+    event PayoutRecorded(uint256 indexed cycle, address indexed beneficiary, uint256 amount);
     event RepaymentRecorded(uint256 indexed loanId, uint256 amount, uint256 remaining);
     event LoanRepaid(uint256 indexed id);
     event MeetingRecorded(uint256 indexed id, bytes32 minutesHash, string title);
@@ -52,9 +70,9 @@ contract IkiminaLink {
     }
     modifier activeMember(address a) { require(members[a].active, "Not an active member"); _; }
 
-    constructor(string memory _name, uint256 _contribution, uint16 _interestBps, uint8 _multiple) {
+    constructor(string memory _name, uint256 _contribution, uint16 _interestBps, uint8 _multiple, uint16 _lateFeeBps) {
         groupName = _name; contributionAmount = _contribution;
-        interestBps = _interestBps; maxLoanMultiple = _multiple;
+        interestBps = _interestBps; maxLoanMultiple = _multiple; lateFeeBps = _lateFeeBps;
         members[msg.sender] = MemberInfo(Role.Chairperson, true, bytes32(0), 0);
         memberList.push(msg.sender);
         emit MemberRegistered(msg.sender, Role.Chairperson, bytes32(0));
@@ -94,6 +112,7 @@ contract IkiminaLink {
         id = contributions.length - 1;
         members[who].totalSaved += amount;
         totalContributions += amount;
+        cycleTotal[cycle] += amount;
         emit ContributionRecorded(id, who, amount, cycle);
     }
 
@@ -108,7 +127,7 @@ contract IkiminaLink {
 
     // ---------------- loans ----------------
     function poolBalance() public view returns (uint256) {
-        return totalContributions + totalRepaid - totalDisbursed;
+        return totalContributions + totalRepaid + totalPenaltiesPaid - totalDisbursed - totalPayouts;
     }
 
     function requestLoan(uint256 amount, uint16 months) external activeMember(msg.sender) returns (uint256 id) {
@@ -120,8 +139,10 @@ contract IkiminaLink {
                 revert("Existing open loan");
         }
         uint256 due = amount + (amount * interestBps) / 10000;
-        loans.push(Loan(msg.sender, amount, due, 0, months, LoanStatus.Requested, address(0), block.timestamp));
-        id = loans.length - 1;
+        id = loans.length;
+        Loan storage n = loans.push();
+        n.borrower = msg.sender; n.principal = amount; n.totalDue = due; n.months = months;
+        n.status = LoanStatus.Requested; n.requestedAt = block.timestamp;
         emit LoanRequested(id, msg.sender, amount, months);
     }
 
@@ -146,9 +167,10 @@ contract IkiminaLink {
         require(l.status == LoanStatus.Approved, "Not approved");
         require(l.principal <= poolBalance(), "Insufficient group funds");
         l.status = LoanStatus.Disbursed;
+        l.dueAt = block.timestamp + uint256(l.months) * 30 days;
         totalDisbursed += l.principal;
         totalInterestDue += l.totalDue - l.principal;
-        emit LoanDisbursed(id, l.principal);
+        emit LoanDisbursed(id, l.principal, l.dueAt);
     }
 
     function recordRepayment(uint256 id, uint256 amount) external onlyRole(Role.Treasurer) {
@@ -159,6 +181,69 @@ contract IkiminaLink {
         totalRepaid += amount;
         emit RepaymentRecorded(id, amount, l.totalDue - l.repaid);
         if (l.repaid == l.totalDue) { l.status = LoanStatus.Repaid; emit LoanRepaid(id); }
+    }
+
+    /// @notice Chairperson adds a late fee once the loan is overdue, then at most once per 30 days.
+    function applyLateFee(uint256 id) external onlyRole(Role.Chairperson) {
+        Loan storage l = loans[id];
+        require(l.status == LoanStatus.Disbursed, "Loan not active");
+        require(block.timestamp > l.dueAt, "Loan not overdue yet");
+        require(l.lastLateFeeAt == 0 || block.timestamp >= l.lastLateFeeAt + 30 days, "Late fee already applied this period");
+        uint256 fee = (l.principal * lateFeeBps) / 10000;
+        require(fee > 0, "No late fee configured");
+        l.totalDue += fee; l.lastLateFeeAt = block.timestamp; totalLateFees += fee;
+        emit LateFeeApplied(id, fee, l.totalDue);
+    }
+
+    // ---------------- penalties ----------------
+    function chargePenalty(address who, uint256 amount, string calldata reason)
+        external onlyRole(Role.Chairperson) activeMember(who) returns (uint256 id)
+    {
+        require(amount > 0, "Amount required");
+        penalties.push(Penalty(who, amount, reason, false, block.timestamp));
+        id = penalties.length - 1;
+        emit PenaltyCharged(id, who, amount, reason);
+    }
+
+    function recordPenaltyPayment(uint256 id) external onlyRole(Role.Treasurer) {
+        Penalty storage p = penalties[id];
+        require(!p.paid, "Already paid");
+        p.paid = true; totalPenaltiesPaid += p.amount;
+        emit PenaltyPaid(id, p.member, p.amount);
+    }
+
+    // ---------------- rotating payouts (gusaranganya) ----------------
+    function setPayoutOrder(address[] calldata order) external onlyRole(Role.Chairperson) {
+        require(payoutsPaidCount == 0, "Rotation already started");
+        require(order.length > 0 && order.length <= 100, "Bad order size");
+        for (uint256 i = 0; i < order.length; i++) {
+            require(members[order[i]].active, "Not an active member");
+            for (uint256 j = 0; j < i; j++) require(order[j] != order[i], "Duplicate member");
+        }
+        payoutOrder = order;
+        emit PayoutOrderSet(order);
+    }
+
+    function beneficiaryOf(uint256 cycle) public view returns (address) {
+        require(payoutOrder.length > 0 && cycle >= 1, "No rotation order");
+        return payoutOrder[(cycle - 1) % payoutOrder.length];
+    }
+
+    function approvePayout(uint256 cycle) external onlyRole(Role.Chairperson) {
+        address b = beneficiaryOf(cycle);
+        require(b != msg.sender, "Cannot approve own payout");
+        require(!payouts[cycle].approved, "Already approved");
+        require(cycleTotal[cycle] > 0, "No contributions in this cycle");
+        payouts[cycle] = Payout(b, cycleTotal[cycle], true, false);
+        emit PayoutApproved(cycle, b, cycleTotal[cycle]);
+    }
+
+    function recordPayout(uint256 cycle) external onlyRole(Role.Treasurer) {
+        Payout storage p = payouts[cycle];
+        require(p.approved && !p.paid, "Not approved or already paid");
+        require(p.amount <= poolBalance(), "Insufficient group funds");
+        p.paid = true; totalPayouts += p.amount; payoutsPaidCount++;
+        emit PayoutRecorded(cycle, p.beneficiary, p.amount);
     }
 
     // ---------------- secretary & auditor ----------------
@@ -174,4 +259,6 @@ contract IkiminaLink {
     function memberCount() external view returns (uint256) { return memberList.length; }
     function contributionCount() external view returns (uint256) { return contributions.length; }
     function loanCount() external view returns (uint256) { return loans.length; }
+    function penaltyCount() external view returns (uint256) { return penalties.length; }
+    function getPayoutOrder() external view returns (address[] memory) { return payoutOrder; }
 }

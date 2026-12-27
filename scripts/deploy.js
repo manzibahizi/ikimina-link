@@ -4,7 +4,7 @@ async function deploy() {
   const { wallets, art, ethers, resetDeployment } = require('../server/chain');
   const [chair, treasurer, secretary, auditor] = wallets;
   const f = new ethers.ContractFactory(art.abi, art.bytecode, chair);
-  const c = await f.deploy('Twisungane Ikimina - Kigali', 5000, 500, 3); // 5,000 RWF share, 5% flat interest, 3x savings limit
+  const c = await f.deploy('Twisungane Ikimina - Kigali', 5000, 500, 3, 200); // 5,000 RWF share, 5% flat interest, 3x savings limit, 2% late fee per 30 days
   const rc = await c.deploymentTransaction().wait();
   const addr = await c.getAddress();
   const ch = c.connect(chair);
