@@ -1,91 +1,87 @@
 # IkiminaLink Smart Savings
 
-Blockchain-based savings and loan management for Ikimina groups (FinTech).
-Smart contract (Solidity) + local blockchain (Ganache) + SQLite database + Node/Express API + web dashboard.
+A blockchain-based savings and loan system for Ikimina groups (FinTech). Members, treasurer, chairperson, secretary and auditor each have their own login and their own permissions, enforced by a smart contract.
 
-## How it answers the proposal
-| Proposal point | In the system |
+**Stack:** Solidity smart contract · Ganache local blockchain · ethers.js · Node.js/Express API · SQLite (built into Node) · plain JavaScript dashboard (English and Kinyarwanda) · PDFKit and ExcelJS reports.
+
+## What it does
+| Need from the proposal | How |
 |---|---|
-| Records can be changed without members knowing | Every contribution, loan and repayment is a blockchain transaction. `Check ledger` compares the database to the blockchain and flags any difference. |
-| Members depend on the treasurer | Member must **confirm** each contribution the treasurer records. |
-| Smart contracts enforce rules | Roles, loan limit (3x savings), no self-approval, no over-repayment, fund balance check. |
-| Sensitive details off-chain | Names, phones and IDs live only in SQLite. The chain stores a hash (fingerprint) of each profile. |
-| Roles: Member, Treasurer, Chairperson, Secretary, Auditor | Each has its own permitted actions in the contract and its own buttons in the UI. |
+| Records can be changed without members knowing | Every contribution, loan, repayment, penalty and payout is a blockchain transaction. **Check ledger** compares the database with the blockchain and shows which record was altered. |
+| Members depend on the treasurer | Members **confirm** each contribution; they can also pay themselves through Mobile Money (simulated). |
+| Rules enforced automatically | Contract refuses: wrong role, loans above 3× savings, self-approval, over-repayment, payouts the fund cannot cover, a second late fee within 30 days. |
+| Sensitive data off-chain | Names, phones, IDs stay in SQLite. The chain stores only a hash of each profile. |
+| Five roles | Member, Treasurer, Chairperson, Secretary, Auditor |
 
-## Requirements
-Node.js 22.13 or newer (the database is built into Node, nothing to compile). Internet is only needed for `npm install`. The app itself needs no internet.
+New in this version: PIN logins (scrypt-hashed, lockout after 5 wrong tries, forced PIN change for new members) · English/Kinyarwanda switch · Mobile Money simulation with numbered PDF receipts · late loan fees (2% per 30 days overdue) · penalties · rotating savings payouts (gusaranganya) · PDF member statements, PDF group summary, Excel ledger workbook.
 
-## Run (3 commands)
+## Run
+Needs Node.js 22.13 or newer.
 ```bash
-cd ikimina-link
 npm install
-npm start           # blockchain + database + app in ONE process, demo data on first run
+npm start            # blockchain + database + app in one process; demo data on first run
 ```
-Open http://localhost:3000. Data is kept between restarts. `npm run fresh` (or `./run.sh`) wipes everything and starts clean.
+Open http://localhost:3000. `npm run fresh` wipes everything and starts clean. When the contract changes, the app detects it at start-up and resets the demo group automatically.
+
+Demo logins (PIN **1234** for everyone; the login page lists them):
+| Phone | Person | Role |
+|---|---|---|
+| 0788100001 | Mukamana Josephine | Chairperson |
+| 0788100002 | Habimana Eric | Treasurer |
+| 0788100003 | Uwase Diane | Secretary |
+| 0788100004 | Nkurunziza Patrick | Auditor |
+| 0788200001 ... 0788200005 | Ingabire Claudine and four others | Members |
+
+## Tests
+```bash
+npm run test:all     # contract (16) + translations (189 keys) + API end-to-end (73) + dashboard UI (34)
+```
+Single suites: `npm run test:contract`, `test:i18n`, `test` (API, app must be running), `test:ui`.
 
 ## Open it from other devices and from anywhere
-1. **Phones on the same Wi-Fi**: `npm start` prints a "Same Wi-Fi" address such as `http://192.168.1.20:3000`. Open it on the phone. On Android Chrome or iPhone Safari use "Add to Home Screen" to install it like an app.
-2. **Any phone, any country, right now (temporary https link)**: keep `npm start` running, open a second terminal and run `npm run share`. It prints a public `https://....loca.lt` link. Works until you close the terminal.
-3. **Permanent public website**: the project ships a `Dockerfile`, `render.yaml` and `fly.toml`.
-   - *Render.com*: push the folder to GitHub, then Render > New > Blueprint > pick the repo. It builds the Docker image and mounts a 1 GB disk at `/data` so records survive restarts.
-   - *Fly.io*: `fly launch --copy-config --no-deploy`, `fly volumes create ikimina_data --size 1`, `fly deploy`.
-   - *Any server with Docker*: `docker build -t ikimina . && docker run -p 80:3000 -v ikimina-data:/data ikimina`
-4. **Public demo for an audience**: set `READ_ONLY=1` so visitors can browse and run "Check ledger" but cannot record transactions. Without it, anyone with the link can act as any demo role, which is fine for a classroom demo but not for real money.
+1. Same Wi-Fi: `npm start` prints a "Same Wi-Fi" address to open on a phone (use "Add to Home Screen").
+2. Temporary public link: keep the app running, then `npm run share` in a second terminal.
+3. Permanent website: `Dockerfile`, `render.yaml`, `fly.toml` are included (Render: New > Blueprint; Fly: see `fly.toml`). A persistent disk keeps the data.
 
-Settings (environment variables): `PORT` (default 3000), `DATA_DIR` (where the database and chain are stored), `READ_ONLY=1`, `SEED_DEMO=0` (start with an empty group), `RESET=1` (wipe on start).
-
-## Step by step (to explain each part)
-```bash
-npm run compile                 # Solidity -> build/IkiminaLink.json
-npm run db:init                 # create SQLite tables from db/schema.sql
-npm run chain                   # terminal 1: standalone blockchain on :8545 (optional; npm start embeds one)
-npm run deploy                  # deploy contract, register officers
-npm run seed                    # demo members, contributions, loans
-npm start                       # web app + API + event indexer
-npm test                        # 16 end-to-end tests (app must be running)
-```
+Settings (environment variables): `PORT`, `DATA_DIR` (where data lives), `READ_ONLY=1` (visitors can look but not record), `SEED_DEMO=0` (start with an empty group), `DEMO_HINTS=0` (hide demo accounts on the login page), `RATE_LIMIT`, `ALLOW_TIME_TRAVEL=1` (demo clock, off in production), `RESET=1`.
+**Before any real use:** set `SEED_DEMO=0` and `DEMO_HINTS=0`, otherwise everyone knows the PIN 1234.
 
 ## Database from the terminal only
 ```bash
-npm run db -- "SELECT full_name, role, phone FROM members"
-npm run db -- "SELECT m.full_name, SUM(c.amount) saved FROM contributions c JOIN members m ON m.address=c.member GROUP BY m.address"
-npm run db -- "SELECT id, borrower, principal, repaid, status FROM loans"
-npm run db -- "SELECT name, block, tx_hash FROM chain_events ORDER BY block DESC LIMIT 5"
-npm run db:reset && npm run db:init     # wipe the database, then restart the app
+npm run db -- "SELECT full_name, role FROM members"
+npm run db -- "SELECT id, principal, total_due, repaid, status FROM loans"
+npm run db -- "SELECT cycle, beneficiary, amount, paid FROM payouts"
+npm run db -- "SELECT ref, purpose, amount, status, receipt_no FROM momo_payments"
+npm run db:reset && npm run db:init
 ```
-The database is a read model of the blockchain: `server/indexer.js` reads contract events and fills the tables. If the database file is lost, all money records are rebuilt from the blockchain on the next start. Member names, phones and IDs exist only in the database, so they must be backed up (copy `ikimina.db`); lost profiles are flagged by the ledger check.
-(When `DATA_DIR` is set, add it before the command, for example `DATA_DIR=/data npm run db -- "SELECT ..."`.)
+The database is a read model of the blockchain (`server/indexer.js` fills it from contract events). If it is lost, all money records rebuild from the chain; member names, phones and IDs exist only in the database, so back up `ikimina.db`.
 
-## Presentation script (about 5 minutes)
-1. **Problem**: open the dashboard as *Habimana Eric (Treasurer)*, Contributions tab. Notebook-style records, but here each row has a transaction hash.
-2. **Member confirmation**: switch to *Ingabire Claudine*, confirm her pending contribution.
-3. **Rules in the contract**: as a member, try to request 1,000,000 RWF: refused ("Above savings limit"). Switch to the Chairperson and approve a loan; try the same as a member: refused.
-4. **Loan lifecycle**: Member requests, Chairperson approves, Treasurer records payout, Treasurer records repayments until the loan shows Repaid.
-5. **Tamper demo (the highlight)**. In a second terminal:
+## Presentation script (about 8 minutes)
+1. **Login** as the Treasurer (0788100002 / 1234). Show the ledger strip, then the Contributions tab: every row has a transaction hash.
+2. **Member confirmation and Mobile Money**: switch language to Kinyarwanda, log in as Ingabire Claudine (0788200001), open *Mobile Money*, pay a contribution, approve on the simulated phone, download the PDF receipt.
+3. **Rules in the contract**: as a member request 1,000,000 RWF (refused). As a member try to approve a loan (refused).
+4. **Loan, late fee**: member requests, Chairperson approves, Treasurer records payout; Chairperson clicks "Move the demo clock forward 40 days" twice, then **Add late fee** (2% of the loan).
+5. **Rotation**: Rotation tab, approve cycle 2 (Chairperson), pay out (Treasurer).
+6. **Tamper demo**, in a second terminal:
    ```bash
    npm run db -- "UPDATE contributions SET amount=500 WHERE id=0"
-   npm run db -- "UPDATE members SET phone='0700000000' WHERE full_name='Ingabire Claudine'"
    ```
-   Click **Check ledger**: the strip turns red and lists what was altered. Restore with `UPDATE contributions SET amount=5000 WHERE id=0` and the phone number, check again: green.
-6. **Auditor**: switch to *Nkurunziza Patrick*, press **Check and record as auditor**. The result is written to the blockchain (Audit tab).
-
-## Demo wallets (Ganache deterministic)
-0 Chairperson, 1 Treasurer, 2 Secretary, 3 Auditor, 4-8 members, 9 unregistered (use it to register a new member as Secretary).
+   Click **Check ledger**: the matching bar turns red and the difference is named. Restore with `UPDATE contributions SET amount=5000 WHERE id=0`.
+7. **Auditor** (0788100004): *Check and record as auditor* writes the result on-chain. **Reports** tab: download the Excel ledger and PDF summary.
 
 ## Honest limitations (say these in the Q&A)
-- The dashboard signs transactions with built-in test wallets so one laptop can play every role. In production each person signs with their own wallet (for example MetaMask or a USSD/mobile gateway) and the API never holds keys.
-- Amounts are an accounting record in RWF. Real money moves through Mobile Money outside the contract; a production version would connect MoMo payments.
-- The blockchain is an embedded Ganache test chain stored on the server's disk. For production deploy the same contract to a permissioned or public network and set `RPC_URL`.
-- Protect the server's disk: the demo wallets' keys are public test keys, so never put real money behind this setup.
-- Interest is flat, set at deployment (5%). Late fees and penalties are future work.
+- Transactions are signed by wallets held by the server (one per member, 100 in total), so one laptop can demonstrate every role. A production system would have each person sign with their own wallet (for example MetaMask).
+- Mobile Money is a simulation. A real version would use the operator's collection API.
+- The blockchain is a local Ganache test chain. The contract can be deployed to a public test network by setting `RPC_URL` and a funded key.
+- Kinyarwanda texts are an AI-assisted draft and need review by a native speaker. Reports and server error messages are in English.
+- Demo wallet keys are public test keys. Never put real money behind this setup.
 
-## Project layout
+## Layout
 ```
-contracts/IkiminaLink.sol   smart contract (roles, contributions, loans, audit)
+contracts/IkiminaLink.sol   smart contract
 db/schema.sql               SQLite schema
-scripts/                    compile, chain, deploy, seed, db (terminal DB tool)
-server/                     start.js (one-process entry), API, event indexer, integrity verifier, dashboard (public/)
-Dockerfile, render.yaml, fly.toml   hosting
-test/e2e.test.js            16 end-to-end tests
-run.sh                      one-command start
+scripts/                    compile, deploy, seed, db tool, tests runner, share
+server/                     start.js, auth, API routes, indexer, verifier, reports, MoMo, public/ (dashboard)
+test/                       contract, API, translation and UI tests
+docs/                       GitHub steps, exam evidence map
 ```
