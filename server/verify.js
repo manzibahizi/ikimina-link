@@ -3,11 +3,13 @@ const db = require('./db');
 const { reader, profileHash, LOAN_STATUS } = require('./chain');
 module.exports = async function verify() {
   const c = reader(), issues = [], checks = { contributions: 0, loans: 0, profiles: 0, totals: 0 };
-  const T = { contributions: Number(await c.totalContributions()), disbursed: Number(await c.totalDisbursed()), repaid: Number(await c.totalRepaid()) };
+  const T = { contributions: Number(await c.totalContributions()), disbursed: Number(await c.totalDisbursed()), repaid: Number(await c.totalRepaid()),
+              penalties: Number(await c.totalPenaltiesPaid()), payouts: Number(await c.totalPayouts()) };
   const sum = q => db.prepare(q).get().s || 0;
   const D = { contributions: sum('SELECT SUM(amount) s FROM contributions'),
               disbursed: sum("SELECT SUM(principal) s FROM loans WHERE status IN ('Disbursed','Repaid')"),
-              repaid: sum('SELECT SUM(repaid) s FROM loans') };
+              repaid: sum('SELECT SUM(repaid) s FROM loans'),
+              penalties: sum('SELECT SUM(amount) s FROM penalties WHERE paid=1'), payouts: sum('SELECT SUM(amount) s FROM payouts WHERE paid=1') };
   for (const k of Object.keys(T)) { checks.totals++; if (T[k] !== D[k]) issues.push({ type: 'TOTAL_MISMATCH', detail: `${k}: blockchain ${T[k]} vs database ${D[k]}` }); }
   const n = Number(await c.contributionCount());
   for (let i = 0; i < n; i++) { checks.contributions++;
@@ -23,8 +25,20 @@ module.exports = async function verify() {
     const ch = await c.loans(i), row = db.prepare('SELECT * FROM loans WHERE id=?').get(i);
     if (!row) { issues.push({ type: 'MISSING_LOAN', id: i, detail: `Loan #${i} missing in database` }); continue; }
     const st = LOAN_STATUS[Number(ch.status)];
-    if (Number(ch.principal) !== row.principal || Number(ch.repaid) !== row.repaid || st !== row.status)
-      issues.push({ type: 'LOAN_ALTERED', id: i, detail: `Loan #${i}: blockchain ${Number(ch.principal)}/${Number(ch.repaid)} repaid/${st}, database ${row.principal}/${row.repaid} repaid/${row.status}` });
+    if (Number(ch.principal) !== row.principal || Number(ch.repaid) !== row.repaid || Number(ch.totalDue) !== row.total_due || st !== row.status)
+      issues.push({ type: 'LOAN_ALTERED', id: i, detail: `Loan #${i}: blockchain ${Number(ch.principal)} loan, ${Number(ch.totalDue)} due, ${Number(ch.repaid)} repaid, ${st}; database ${row.principal} loan, ${row.total_due} due, ${row.repaid} repaid, ${row.status}` });
+  }
+  const pn = Number(await c.penaltyCount()); checks.penalties = 0;
+  for (let i = 0; i < pn; i++) { checks.penalties++;
+    const ch = await c.penalties(i), row = db.prepare('SELECT * FROM penalties WHERE id=?').get(i);
+    if (!row) { issues.push({ type: 'MISSING_PENALTY', id: i, detail: `Penalty #${i} missing in database` }); continue; }
+    if (Number(ch.amount) !== row.amount || ch.paid !== !!row.paid) issues.push({ type: 'PENALTY_ALTERED', id: i, detail: `Penalty #${i}: blockchain ${Number(ch.amount)} RWF ${ch.paid ? 'paid' : 'unpaid'}, database ${row.amount} RWF ${row.paid ? 'paid' : 'unpaid'}` });
+  }
+  checks.payouts = 0;
+  for (const row of db.prepare('SELECT * FROM payouts').all()) { checks.payouts++;
+    const ch = await c.payouts(row.cycle);
+    if (Number(ch.amount) !== row.amount || ch.paid !== !!row.paid || ch.beneficiary.toLowerCase() !== row.beneficiary)
+      issues.push({ type: 'PAYOUT_ALTERED', id: row.cycle, detail: `Payout for cycle ${row.cycle}: blockchain ${Number(ch.amount)} RWF to ${ch.beneficiary.slice(0, 8)}… ${ch.paid ? 'paid' : 'unpaid'}; database says ${row.amount} RWF ${row.paid ? 'paid' : 'unpaid'}` });
   }
   for (const m of db.prepare("SELECT * FROM members WHERE role != 'Pending' OR chain_hash IS NOT NULL").all()) {
     const on = await c.members(m.address); if (!on.active) continue; checks.profiles++;

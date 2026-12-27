@@ -13,6 +13,7 @@ async function syncOnce() {
   const from = Number(get('last_block') ?? deployment().startBlock - 1) + 1;
   if (from > head) return 0;
   const logs = await c.queryFilter('*', from, head);
+  const bps = Number(await c.interestBps());
   const tsCache = {};
   const ts = async n => tsCache[n] ??= (await provider.getBlock(n)).timestamp;
   let n = 0;
@@ -21,9 +22,9 @@ async function syncOnce() {
     const a = log.args, name = log.fragment.name, t = await ts(log.blockNumber);
     const ins = db.prepare('INSERT OR IGNORE INTO chain_events VALUES (?,?,?,?,?,?)').run(
       log.transactionHash, log.index, log.blockNumber, name,
-      JSON.stringify(Object.fromEntries(log.fragment.inputs.map((p, i) => [p.name, typeof a[i] === 'bigint' ? Number(a[i]) : a[i]]))), t);
+      JSON.stringify(Object.fromEntries(log.fragment.inputs.map((p, i) => [p.name, typeof a[i] === 'bigint' ? Number(a[i]) : Array.isArray(a[i]) ? Array.from(a[i]) : a[i]]))), t);
     if (!ins.changes) continue; // already applied
-    n++; apply(name, a, log, t);
+    n++; apply(name, a, log, t, bps);
   }
   set('last_block', head);
   return n;
@@ -32,7 +33,7 @@ async function syncOnce() {
 function ensureMember(address) {
   db.prepare("INSERT OR IGNORE INTO members(address,full_name,phone,national_id,role) VALUES (?, '(profile not in database)', '', '', 'Pending')").run(addr(address));
 }
-function apply(name, a, log, t) {
+function apply(name, a, log, t, bps) {
   const tx = log.transactionHash, bl = log.blockNumber;
   switch (name) {
     case 'MemberRegistered':
@@ -45,10 +46,20 @@ function apply(name, a, log, t) {
     case 'ContributionConfirmed': db.prepare('UPDATE contributions SET confirmed=1 WHERE id=?').run(Number(a.id)); break;
     case 'LoanRequested':
       db.prepare("INSERT OR REPLACE INTO loans(id,borrower,principal,total_due,repaid,months,status,tx_hash,block,ts) VALUES (?,?,?,?,0,?,'Requested',?,?,?)")
-        .run(Number(a.id), addr(a.borrower), Number(a.amount), Number(a.amount) + Math.floor(Number(a.amount) * 500 / 10000), Number(a.months), tx, bl, t); break;
+        .run(Number(a.id), addr(a.borrower), Number(a.amount), Number(a.amount) + Math.floor(Number(a.amount) * bps / 10000), Number(a.months), tx, bl, t); break;
     case 'LoanApproved': db.prepare("UPDATE loans SET status='Approved', approver=? WHERE id=?").run(addr(a.approver), Number(a.id)); break;
     case 'LoanRejected': db.prepare("UPDATE loans SET status='Rejected', reason=? WHERE id=?").run(a.reason, Number(a.id)); break;
-    case 'LoanDisbursed': db.prepare("UPDATE loans SET status='Disbursed' WHERE id=?").run(Number(a.id)); break;
+    case 'LoanDisbursed': db.prepare("UPDATE loans SET status='Disbursed', due_at=? WHERE id=?").run(Number(a.dueAt), Number(a.id)); break;
+    case 'LateFeeApplied': db.prepare('UPDATE loans SET total_due=?, late_fees = late_fees + ? WHERE id=?').run(Number(a.newTotalDue), Number(a.fee), Number(a.id)); break;
+    case 'PenaltyCharged':
+      db.prepare('INSERT OR REPLACE INTO penalties(id,member,amount,reason,paid,tx_hash,ts) VALUES (?,?,?,?,0,?,?)').run(Number(a.id), addr(a.member), Number(a.amount), a.reason, tx, t); break;
+    case 'PenaltyPaid': db.prepare('UPDATE penalties SET paid=1 WHERE id=?').run(Number(a.id)); break;
+    case 'PayoutOrderSet':
+      db.prepare('DELETE FROM payout_order').run();
+      Array.from(a.order).forEach((m, i) => db.prepare('INSERT INTO payout_order(position,address) VALUES (?,?)').run(i, addr(m))); break;
+    case 'PayoutApproved':
+      db.prepare('INSERT OR REPLACE INTO payouts(cycle,beneficiary,amount,approved,paid,ts) VALUES (?,?,?,1,0,?)').run(Number(a.cycle), addr(a.beneficiary), Number(a.amount), t); break;
+    case 'PayoutRecorded': db.prepare('UPDATE payouts SET paid=1, tx_hash=?, ts=? WHERE cycle=?').run(tx, t, Number(a.cycle)); break;
     case 'RepaymentRecorded':
       db.prepare('INSERT INTO repayments(loan_id,amount,remaining,tx_hash,block,ts) VALUES (?,?,?,?,?,?)').run(Number(a.loanId), Number(a.amount), Number(a.remaining), tx, bl, t);
       db.prepare('UPDATE loans SET repaid = repaid + ? WHERE id=?').run(Number(a.amount), Number(a.loanId)); break;

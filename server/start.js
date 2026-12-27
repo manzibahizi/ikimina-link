@@ -2,10 +2,20 @@
 const fs = require('fs'), os = require('os'), P = require('./paths');
 (async () => {
   if (!fs.existsSync(P.BUILD)) require('../scripts/compile');
+  // A new contract version cannot read old demo data: start a clean group (never touches an external RPC_URL chain).
+  if (!process.env.RPC_URL && fs.existsSync(P.DEPLOY_FILE)) {
+    let old = {}; try { old = JSON.parse(fs.readFileSync(P.DEPLOY_FILE, 'utf8')); } catch (e) { /* damaged file */ }
+    if (old.version !== require('./chain').version()) {
+      console.log('New contract version detected: resetting the demo group (old demo data is not compatible).');
+      for (const f of [P.CHAIN_DIR, P.DEPLOY_FILE, P.DB_FILE, P.DB_FILE + '-wal', P.DB_FILE + '-shm']) fs.rmSync(f, { recursive: true, force: true });
+    }
+  }
   if (!process.env.RPC_URL) {
     if (process.env.RESET === '1') { fs.rmSync(P.CHAIN_DIR, { recursive: true, force: true }); fs.rmSync(P.DEPLOY_FILE, { force: true }); }
     await require('./embeddedChain').startChain();
   }
+  // The demo "time machine" (jump the chain clock) is on for local runs and off on production hosts unless you opt in.
+  if (process.env.ALLOW_TIME_TRAVEL === undefined && !process.env.RPC_URL && process.env.NODE_ENV !== 'production') process.env.ALLOW_TIME_TRAVEL = '1';
   const db = require('./db'), chain = require('./chain');
   let deployed = false;
   try { deployed = (await chain.provider.getCode(chain.deployment().address)) !== '0x'; } catch (e) { /* first run */ }

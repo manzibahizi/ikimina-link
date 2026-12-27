@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS members (
   national_id    TEXT NOT NULL,
   role           TEXT NOT NULL DEFAULT 'Pending',
   chain_hash     TEXT,                       -- profile hash as recorded on-chain
+  wallet_index   INTEGER,                    -- which group wallet the member's actions are signed with
   active         INTEGER NOT NULL DEFAULT 1,
   created_at     TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -32,6 +33,8 @@ CREATE TABLE IF NOT EXISTS loans (
   total_due   INTEGER NOT NULL,
   repaid      INTEGER NOT NULL DEFAULT 0,
   months      INTEGER NOT NULL,
+  due_at      INTEGER,                       -- unix time the loan must be repaid by
+  late_fees   INTEGER NOT NULL DEFAULT 0,
   status      TEXT NOT NULL,
   approver    TEXT,
   reason      TEXT,
@@ -83,5 +86,62 @@ CREATE TABLE IF NOT EXISTS chain_events (
 
 CREATE TABLE IF NOT EXISTS sync_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
+CREATE TABLE IF NOT EXISTS penalties (
+  id        INTEGER PRIMARY KEY,
+  member    TEXT NOT NULL REFERENCES members(address),
+  amount    INTEGER NOT NULL,
+  reason    TEXT NOT NULL,
+  paid      INTEGER NOT NULL DEFAULT 0,
+  tx_hash   TEXT NOT NULL,
+  ts        INTEGER NOT NULL
+);
+
+-- Rotating savings (gusaranganya): who receives the pot in which cycle
+CREATE TABLE IF NOT EXISTS payout_order (position INTEGER PRIMARY KEY, address TEXT NOT NULL REFERENCES members(address));
+CREATE TABLE IF NOT EXISTS payouts (
+  cycle        INTEGER PRIMARY KEY,
+  beneficiary  TEXT NOT NULL REFERENCES members(address),
+  amount       INTEGER NOT NULL,
+  approved     INTEGER NOT NULL DEFAULT 0,
+  paid         INTEGER NOT NULL DEFAULT 0,
+  tx_hash      TEXT,
+  ts           INTEGER
+);
+
+-- Login accounts (PIN is stored as a salted scrypt hash, never in clear)
+CREATE TABLE IF NOT EXISTS users (
+  address       TEXT PRIMARY KEY REFERENCES members(address),
+  pin_hash      TEXT NOT NULL,
+  salt          TEXT NOT NULL,
+  must_change   INTEGER NOT NULL DEFAULT 1,
+  failed        INTEGER NOT NULL DEFAULT 0,
+  locked_until  INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token    TEXT PRIMARY KEY,
+  address  TEXT NOT NULL REFERENCES members(address),
+  expires  INTEGER NOT NULL
+);
+
+-- Simulated Mobile Money payments (the on-chain record is made when the member approves)
+CREATE TABLE IF NOT EXISTS momo_payments (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  ref           TEXT NOT NULL UNIQUE,
+  member        TEXT NOT NULL REFERENCES members(address),
+  phone         TEXT NOT NULL,
+  purpose       TEXT NOT NULL,               -- contribution | repayment | penalty
+  amount        INTEGER NOT NULL,
+  cycle         INTEGER,
+  loan_id       INTEGER,
+  penalty_id    INTEGER,
+  status        TEXT NOT NULL DEFAULT 'pending',  -- pending | success | failed | declined | expired
+  reason        TEXT,
+  receipt_no    TEXT,
+  tx_hash       TEXT,
+  created_at    INTEGER NOT NULL,
+  completed_at  INTEGER
+);
+
 CREATE INDEX IF NOT EXISTS idx_contrib_member ON contributions(member);
 CREATE INDEX IF NOT EXISTS idx_loans_borrower ON loans(borrower);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_members_phone ON members(phone) WHERE phone != '';
