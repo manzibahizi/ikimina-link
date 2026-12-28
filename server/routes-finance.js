@@ -8,20 +8,20 @@ module.exports = (app, { wrap, int }) => {
   app.post('/api/loans/:id/late-fee', wrap(req => A.applyLateFee(req.user.address, +req.params.id)));
 
   // Rotation: who receives the pot each cycle
-  app.get('/api/rotation', wrap(() => {
-    const order = db.prepare('SELECT o.position, o.address, m.full_name FROM payout_order o JOIN members m ON m.address=o.address ORDER BY o.position').all();
-    const pots = db.prepare('SELECT cycle, SUM(amount) pot, COUNT(*) n FROM contributions GROUP BY cycle ORDER BY cycle').all();
-    const paid = Object.fromEntries(db.prepare('SELECT p.*, m.full_name FROM payouts p JOIN members m ON m.address=p.beneficiary').all().map(p => [p.cycle, p]));
+  app.get('/api/rotation', wrap(async () => {
+    const order = await db.prepare('SELECT o.position, o.address, m.full_name FROM payout_order o JOIN members m ON m.address=o.address ORDER BY o.position').all();
+    const pots = await db.prepare('SELECT cycle, SUM(amount) pot, COUNT(*) n FROM contributions GROUP BY cycle ORDER BY cycle').all();
+    const paid = Object.fromEntries((await db.prepare('SELECT p.*, m.full_name FROM payouts p JOIN members m ON m.address=p.beneficiary').all()).map(p => [p.cycle, p]));
     const cycles = pots.map(c => {
       const b = order.length ? order[(c.cycle - 1) % order.length] : null, p = paid[c.cycle];
       return { cycle: c.cycle, pot: c.pot, contributions: c.n, beneficiary: b && b.address, beneficiary_name: b && b.full_name, status: p ? (p.paid ? 'Paid' : 'Approved') : 'Open', tx_hash: p && p.tx_hash };
     });
     return { order, cycles };
   }));
-  app.post('/api/rotation/order', wrap(req => {
+  app.post('/api/rotation/order', wrap(async req => {
     let addrs = req.body.order;
     if (req.body.random) {                              // fair draw among active members (Fisher-Yates with crypto randomness)
-      addrs = db.prepare("SELECT address FROM members WHERE role='Member' AND active=1 ORDER BY wallet_index").all().map(r => r.address);
+      addrs = (await db.prepare("SELECT address FROM members WHERE role='Member' AND active=1 ORDER BY wallet_index").all()).map(r => r.address);
       for (let i = addrs.length - 1; i > 0; i--) { const j = require('crypto').randomInt(0, i + 1); [addrs[i], addrs[j]] = [addrs[j], addrs[i]]; }
     }
     if (!Array.isArray(addrs) || !addrs.length) throw new Error('No members to put in the rotation');

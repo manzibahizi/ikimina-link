@@ -1,4 +1,4 @@
-// Business actions: personal data goes to SQLite, financial truth goes to the blockchain.
+// Business actions: personal data goes to PostgreSQL, financial truth goes to the blockchain.
 // Rule: the blockchain decides first; the database is written only after the contract accepts.
 const db = require('./db');
 const { send, profileHash, ethers, wallets, WALLET_COUNT } = require('./chain');
@@ -15,19 +15,19 @@ exports.registerMember = async (as, { full_name, phone, national_id, role = 'Mem
   phone = auth.normPhone(phone);
   if (!full_name || !phone || !national_id) throw new Error('Name, phone and national ID are required');
   if (!/^0\d{9}$/.test(phone)) throw new Error('Phone number must have 10 digits, for example 0788123456');
-  if (db.prepare('SELECT 1 FROM members WHERE phone=?').get(phone)) throw new Error('This phone number is already registered');
-  const idx = db.prepare('SELECT COALESCE(MAX(wallet_index), -1) + 1 AS n FROM members').get().n;
+  if (await db.prepare('SELECT 1 FROM members WHERE phone=?').get(phone)) throw new Error('This phone number is already registered');
+  const idx = (await db.prepare('SELECT COALESCE(MAX(wallet_index), -1) + 1 AS n FROM members').get()).n;
   if (idx >= WALLET_COUNT) throw new Error('This demo group is full (' + WALLET_COUNT + ' wallets used)');
   const m = { address: wallets[idx].address, full_name, phone, national_id, wallet_index: idx };
   const rc = await send(as, 'registerMember', m.address, ROLE_ID[role], profileHash(m));
-  saveProfile(m);
-  const tempPin = auth.newTempPin(); auth.setPin(m.address, tempPin, true);
+  await saveProfile(m);
+  const tempPin = auth.newTempPin(); await auth.setPin(m.address, tempPin, true);
   return { ...(await after(rc)), address: m.address, tempPin };
 };
 exports.setProfile = async (as, m) => { // used by the demo seed for officers
   m = { ...m, phone: auth.normPhone(m.phone) };
   const rc = await send(as, 'updateProfileHash', m.address, profileHash(m));
-  saveProfile(m);
+  await saveProfile(m);
   return after(rc);
 };
 exports.contribute = async (as, { member, amount, cycle }) => after(await send(as, 'recordContribution', member, amount, cycle));
@@ -46,7 +46,7 @@ exports.recordPayout = async (as, cycle) => after(await send(as, 'recordPayout',
 exports.meeting = async (as, { title, minutes }) => {
   const hash = ethers.keccak256(ethers.toUtf8Bytes(minutes));
   const r = await after(await send(as, 'recordMeeting', hash, title));
-  db.prepare('UPDATE meetings SET minutes_text=? WHERE minutes_hash=? AND minutes_text IS NULL').run(minutes, hash);
+  await db.prepare('UPDATE meetings SET minutes_text=? WHERE minutes_hash=? AND minutes_text IS NULL').run(minutes, hash);
   return r;
 };
 exports.audit = async (as, { kind, refId, ok, note }) => after(await send(as, 'auditRecord', kind, refId, ok, note));

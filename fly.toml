@@ -1,4 +1,5 @@
 # Fly.io:  fly launch --copy-config --no-deploy && fly volumes create ikimina_data --size 1 && fly deploy
+# The app also needs PostgreSQL:  fly secrets set DATABASE_URL="postgresql://USER:PASSWORD@HOST:5432/ikimina"
 app = "ikimina-link"
 [build]
 [env]

@@ -8,14 +8,14 @@ async function seed() {
     [sec, 'Uwase Diane', '0788100003', '1199570034567890', 'Secretary'], [aud, 'Nkurunziza Patrick', '0788100004', '1198580045678901', 'Auditor']];
   for (const [i, [w, full_name, phone, national_id, role]] of officers.entries()) {
     await A.setProfile(chair.address, { address: w.address, full_name, phone, national_id, role, wallet_index: i });
-    auth.setPin(w.address, '1234', false);
+    await auth.setPin(w.address, '1234', false);
   }
   const people = [['Ingabire Claudine', '0788200001', '1199270056789012'], ['Niyonzima Jean Claude', '0788200002', '1198870067890123'],
     ['Mukeshimana Alice', '0788200003', '1199470078901234'], ['Bizimana Olivier', '0788200004', '1198370089012345'], ['Uwimana Grace', '0788200005', '1199670090123456']];
   const mem = [];
   for (const [full_name, phone, national_id] of people) {
     const r = await A.registerMember(sec.address, { full_name, phone, national_id });
-    auth.setPin(r.address, '1234', false); mem.push({ address: r.address });
+    await auth.setPin(r.address, '1234', false); mem.push({ address: r.address });
   }
   for (let cycle = 1; cycle <= 3; cycle++) for (let i = 0; i < 4; i++) {
     await A.contribute(treas.address, { member: mem[i].address, amount: 5000, cycle });

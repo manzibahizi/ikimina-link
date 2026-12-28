@@ -30,24 +30,24 @@ const int = (v, name) => { const n = Number(v); if (!Number.isInteger(n) || n < 
 const OFFICERS = ['Chairperson', 'Treasurer', 'Secretary', 'Auditor'];
 
 // ---------- public: login screen needs these ----------
-app.get('/api/config', wrap(() => {
+app.get('/api/config', wrap(async () => {
   const demo = process.env.DEMO_HINTS === '1' || (process.env.DEMO_HINTS !== '0' && process.env.SEED_DEMO !== '0');
   return { demoHints: demo, demoPin: '1234', readOnly: process.env.READ_ONLY === '1', timeTravel: process.env.ALLOW_TIME_TRAVEL === '1',
-    demoAccounts: demo ? db.prepare("SELECT full_name AS name, phone, role FROM members WHERE wallet_index IS NOT NULL AND role != 'Pending' ORDER BY wallet_index").all() : [] };
+    demoAccounts: demo ? await db.prepare("SELECT full_name AS name, phone, role FROM members WHERE wallet_index IS NOT NULL AND role != 'Pending' ORDER BY wallet_index").all() : [] };
 }));
 app.post('/api/login', wrap(req => auth.login(req.body.phone, req.body.pin)));
 
 // ---------- everything below needs a session ----------
-app.use('/api', (req, res, next) => {
+app.use('/api', async (req, res, next) => {
   const h = req.get('authorization') || '', token = h.startsWith('Bearer ') ? h.slice(7) : null;
-  const u = auth.authenticate(token);
+  const u = await auth.authenticate(token);
   if (!u) return res.status(401).json({ error: 'Please log in' });
   if (u.mustChange && !['/pin', '/me', '/logout'].includes(req.path)) return res.status(403).json({ error: 'Choose a new PIN first', mustChange: true });
   req.user = u; req.token = token; next();
 });
 app.get('/api/me', wrap(req => req.user));
-app.post('/api/logout', wrap(req => { auth.logout(req.token); return { ok: true }; }));
-app.post('/api/pin', wrap(req => { auth.changePin(req.user.address, req.body.old_pin, req.body.new_pin); return { ok: true }; }));
+app.post('/api/logout', wrap(async req => { await auth.logout(req.token); return { ok: true }; }));
+app.post('/api/pin', wrap(async req => { await auth.changePin(req.user.address, req.body.old_pin, req.body.new_pin); return { ok: true }; }));
 
 app.get('/api/state', wrap(async () => {
   const c = reader(), [name, share, bps, mult, late, pool, tc, td, tr, tp, tpay] = await Promise.all([c.groupName(), c.contributionAmount(), c.interestBps(), c.maxLoanMultiple(), c.lateFeeBps(),
@@ -55,12 +55,12 @@ app.get('/api/state', wrap(async () => {
   const latest = await provider.getBlock('latest');
   return { groupName: name, contributionAmount: Number(share), interestBps: Number(bps), maxLoanMultiple: Number(mult), lateFeeBps: Number(late), pool: Number(pool),
     totalContributions: Number(tc), totalDisbursed: Number(td), totalRepaid: Number(tr), totalPenaltiesPaid: Number(tp), totalPayouts: Number(tpay), contract: deployment().address,
-    members: db.prepare('SELECT COUNT(*) n FROM members WHERE active=1').get().n, openLoans: db.prepare("SELECT COUNT(*) n FROM loans WHERE status IN ('Requested','Approved','Disbursed')").get().n,
+    members: (await db.prepare('SELECT COUNT(*) n FROM members WHERE active=1').get()).n, openLoans: (await db.prepare("SELECT COUNT(*) n FROM loans WHERE status IN ('Requested','Approved','Disbursed')").get()).n,
     block: latest.number, chainTime: Math.max(latest.timestamp, Math.floor(Date.now() / 1000)) };
 }));
-app.get('/api/members', wrap(req => {
+app.get('/api/members', wrap(async req => {
   const officer = OFFICERS.includes(req.user.role);
-  return db.prepare(`SELECT m.*, COALESCE((SELECT SUM(amount) FROM contributions c WHERE c.member=m.address),0) saved FROM members m ORDER BY wallet_index, created_at`).all().map(r => {
+  return (await db.prepare(`SELECT m.*, COALESCE((SELECT SUM(amount) FROM contributions c WHERE c.member=m.address),0) saved FROM members m ORDER BY wallet_index NULLS FIRST, created_at`).all()).map(r => {
     const base = { address: r.address, full_name: r.full_name, role: r.role, active: r.active, saved: r.saved, chain_hash: r.chain_hash };
     // Members only see names, roles and savings. Officers also see phone and a masked national ID.
     return officer || r.address === req.user.address ? { ...base, phone: r.phone, national_id: r.national_id ? '••••••••••••' + r.national_id.slice(-4) : '' } : base;

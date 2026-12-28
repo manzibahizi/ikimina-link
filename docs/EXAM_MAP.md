@@ -3,7 +3,7 @@
 | Report section | Evidence in this project | Status |
 |---|---|---|
 | Project title and problem | `IkiminaLink Smart Savings` and your proposal (Activity 5.1) | Ready |
-| Blockchain justification and architecture | README "What it does"; architecture: dashboard > API > contract (ethers.js) > Ganache; SQLite as read model | Ready: draw your own diagram |
+| Blockchain justification and architecture | README "What it does"; architecture: dashboard > API > contract (ethers.js) > Ganache; PostgreSQL as read model | Ready: draw your own diagram |
 | Technologies used | README stack line, `package.json` | Ready |
 | Smart-contract design and implementation | `contracts/IkiminaLink.sol` (roles, contributions, loans, late fees, penalties, rotation, audit events) | Ready |
 | Frontend / backend / Web3 integration | `server/public/` (dashboard), `server/index.js` and routes (API), `server/chain.js` + `server/actions.js` (ethers.js calls), `server/indexer.js` (events) | Ready |

@@ -2,7 +2,7 @@
 
 A blockchain-based savings and loan system for Ikimina groups (FinTech). Members, treasurer, chairperson, secretary and auditor each have their own login and their own permissions, enforced by a smart contract.
 
-**Stack:** Solidity smart contract · Ganache local blockchain · ethers.js · Node.js/Express API · SQLite (built into Node) · plain JavaScript dashboard (English and Kinyarwanda) · PDFKit and ExcelJS reports.
+**Stack:** Solidity smart contract · Ganache local blockchain · ethers.js · Node.js/Express API · PostgreSQL · plain JavaScript dashboard (English and Kinyarwanda) · PDFKit and ExcelJS reports.
 
 ## What it does
 | Need from the proposal | How |
@@ -10,13 +10,24 @@ A blockchain-based savings and loan system for Ikimina groups (FinTech). Members
 | Records can be changed without members knowing | Every contribution, loan, repayment, penalty and payout is a blockchain transaction. **Check ledger** compares the database with the blockchain and shows which record was altered. |
 | Members depend on the treasurer | Members **confirm** each contribution; they can also pay themselves through Mobile Money (simulated). |
 | Rules enforced automatically | Contract refuses: wrong role, loans above 3× savings, self-approval, over-repayment, payouts the fund cannot cover, a second late fee within 30 days. |
-| Sensitive data off-chain | Names, phones, IDs stay in SQLite. The chain stores only a hash of each profile. |
+| Sensitive data off-chain | Names, phones, IDs stay in PostgreSQL. The chain stores only a hash of each profile. |
 | Five roles | Member, Treasurer, Chairperson, Secretary, Auditor |
 
 New in this version: PIN logins (scrypt-hashed, lockout after 5 wrong tries, forced PIN change for new members) · English/Kinyarwanda switch · Mobile Money simulation with numbered PDF receipts · late loan fees (2% per 30 days overdue) · penalties · rotating savings payouts (gusaranganya) · PDF member statements, PDF group summary, Excel ledger workbook.
 
 ## Run
-Needs Node.js 22.13 or newer.
+Needs Node.js 22.13 or newer and PostgreSQL.
+
+Create an empty database once (the app creates the tables itself):
+```bash
+psql -U postgres -h localhost -c "CREATE DATABASE ikimina"
+```
+The default connection is `postgresql://postgres:postgres@localhost:5432/ikimina`. If your user or password is different, set `DATABASE_URL`:
+```bash
+export DATABASE_URL="postgresql://USER:PASSWORD@localhost:5432/ikimina"   # macOS / Linux
+$env:DATABASE_URL="postgresql://USER:PASSWORD@localhost:5432/ikimina"     # Windows PowerShell
+```
+If you ran the old SQLite version in this folder, run `npm run fresh` once. Then:
 ```bash
 npm install
 npm start            # blockchain + database + app in one process; demo data on first run
@@ -41,9 +52,9 @@ Single suites: `npm run test:contract`, `test:i18n`, `test` (API, app must be ru
 ## Open it from other devices and from anywhere
 1. Same Wi-Fi: `npm start` prints a "Same Wi-Fi" address to open on a phone (use "Add to Home Screen").
 2. Temporary public link: keep the app running, then `npm run share` in a second terminal.
-3. Permanent website: `Dockerfile`, `render.yaml`, `fly.toml` are included (Render: New > Blueprint; Fly: see `fly.toml`). A persistent disk keeps the data.
+3. Permanent website: `Dockerfile`, `render.yaml`, `fly.toml` are included (Render: New > Blueprint; Fly: see `fly.toml`). A persistent disk keeps the chain data; on Fly or plain Docker, also provide a PostgreSQL server in `DATABASE_URL`.
 
-Settings (environment variables): `PORT`, `DATA_DIR` (where data lives), `READ_ONLY=1` (visitors can look but not record), `SEED_DEMO=0` (start with an empty group), `DEMO_HINTS=0` (hide demo accounts on the login page), `RATE_LIMIT`, `ALLOW_TIME_TRAVEL=1` (demo clock, off in production), `RESET=1`.
+Settings (environment variables): `DATABASE_URL`, `DB_SCHEMA`, `PORT`, `DATA_DIR` (where data lives), `READ_ONLY=1` (visitors can look but not record), `SEED_DEMO=0` (start with an empty group), `DEMO_HINTS=0` (hide demo accounts on the login page), `RATE_LIMIT`, `ALLOW_TIME_TRAVEL=1` (demo clock, off in production), `RESET=1`.
 **Before any real use:** set `SEED_DEMO=0` and `DEMO_HINTS=0`, otherwise everyone knows the PIN 1234.
 
 ## Database from the terminal only
@@ -54,7 +65,7 @@ npm run db -- "SELECT cycle, beneficiary, amount, paid FROM payouts"
 npm run db -- "SELECT ref, purpose, amount, status, receipt_no FROM momo_payments"
 npm run db:reset && npm run db:init
 ```
-The database is a read model of the blockchain (`server/indexer.js` fills it from contract events). If it is lost, all money records rebuild from the chain; member names, phones and IDs exist only in the database, so back up `ikimina.db`.
+The database is a read model of the blockchain (`server/indexer.js` fills it from contract events). If it is lost, all money records rebuild from the chain; member names, phones and IDs exist only in the database, so back up the database (`pg_dump`).
 
 ## Presentation script (about 8 minutes)
 1. **Login** as the Treasurer (0788100002 / 1234). Show the ledger strip, then the Contributions tab: every row has a transaction hash.
@@ -79,7 +90,7 @@ The database is a read model of the blockchain (`server/indexer.js` fills it fro
 ## Layout
 ```
 contracts/IkiminaLink.sol   smart contract
-db/schema.sql               SQLite schema
+db/schema.sql               PostgreSQL schema
 scripts/                    compile, deploy, seed, db tool, tests runner, share
 server/                     start.js, auth, API routes, indexer, verifier, reports, MoMo, public/ (dashboard)
 test/                       contract, API, translation and UI tests
