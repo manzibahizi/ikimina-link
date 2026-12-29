@@ -4,10 +4,49 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IkiminaLink Smart Savings</title>
-<meta name="theme-color" content="#1F5B3A">
+<meta name="theme-color" content="#047857">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icon.svg">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="/css/app.css">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script>if (window.tailwind) tailwind.config = { corePlugins: { preflight: false } };</script>
+<style type="text/tailwindcss">
+  :root{--paper:#f1f5f9;--card:#fff;--ink:#0f172a;--mute:#64748b;--line:#e2e8f0;--green:#047857;--green-2:#d1fae5;--f:Inter,system-ui,sans-serif}
+  @media (prefers-color-scheme:dark){:root{--paper:#020617;--card:#0f172a;--ink:#e2e8f0;--mute:#94a3b8;--line:#1e293b;--green:#34d399;--green-2:#064e3b}}
+  body{@apply antialiased;}
+  main{@apply max-w-7xl;}
+  .bar{@apply sticky top-0 z-10 shadow-sm;}
+  .strip,.stat,form,.dl,.panel,.wrap table,.login .card{@apply rounded-2xl shadow-sm;}
+  .stats{@apply gap-4;}
+  .stat{@apply p-5 transition hover:-translate-y-0.5 hover:shadow-lg;}
+  .stat b{@apply text-2xl font-bold tracking-tight;}
+  button.act,.btn{@apply rounded-xl px-4 py-2.5 font-semibold shadow-sm transition hover:brightness-110;}
+  input,select,textarea{@apply rounded-xl px-3 py-2.5;}
+  .wrap table{@apply border-separate border-spacing-0 overflow-hidden;}
+  th{@apply bg-emerald-500/10 text-[11px] uppercase tracking-wider;}
+  th,td{@apply px-4 py-3;}
+  tbody tr{@apply transition hover:bg-emerald-500/5;}
+  h3{@apply mt-1 mb-3 font-semibold;}
+  .hero{@apply mb-4 rounded-3xl bg-gradient-to-br from-emerald-700 via-teal-700 to-sky-800 p-7 text-white shadow-xl;}
+  .hero span{@apply text-sm opacity-80;}
+  .hero b{@apply block py-1 text-4xl font-extrabold tracking-tight sm:text-5xl;}
+  .quick{@apply mb-6 flex flex-wrap gap-2;}
+  .quick button{@apply cursor-pointer rounded-full border border-solid border-[color:var(--line)] bg-[color:var(--card)] px-4 py-2 text-sm font-semibold text-[color:var(--green)] shadow-sm transition hover:shadow-md;}
+  .grid2{@apply mt-2 grid gap-4 md:grid-cols-2;}
+  .panel{@apply border border-solid border-[color:var(--line)] bg-[color:var(--card)] p-5;}
+  .meter{@apply my-3 grid grid-cols-[2.5rem_1fr_auto] items-center gap-3 text-sm;}
+  .meter i{@apply block h-2.5 rounded-full bg-gradient-to-r from-emerald-500 to-sky-500;}
+  .feed{@apply flex justify-between gap-3 border-0 border-b border-solid border-[color:var(--line)] py-2.5 text-sm;}
+  .feed small{@apply whitespace-nowrap text-[color:var(--mute)];}
+  @screen lg{
+    main{@apply grid grid-cols-[13rem_minmax(0,1fr)] content-start gap-x-6;}
+    .top,.strip{@apply col-span-2;}
+    nav{@apply sticky top-20 flex-col flex-nowrap self-start rounded-2xl border border-solid border-[color:var(--line)] bg-[color:var(--card)] p-2 shadow-sm;}
+    nav button{@apply rounded-xl border-0 px-4 py-2.5 text-left;}
+    nav button.on{@apply bg-[color:var(--green-2)] text-[color:var(--green)];}
+  }
+</style>
 </head>
 <body>
 <noscript>IkiminaLink needs JavaScript to run.</noscript>
