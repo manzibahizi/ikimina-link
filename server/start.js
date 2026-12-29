@@ -16,8 +16,6 @@ const fs = require('fs'), os = require('os'), P = require('./paths');
     if (process.env.RESET === '1') { fs.rmSync(P.CHAIN_DIR, { recursive: true, force: true }); fs.rmSync(P.DEPLOY_FILE, { force: true }); }
     await require('./embeddedChain').startChain();
   }
-  // The demo "time machine" (jump the chain clock) is on for local runs and off on production hosts unless you opt in.
-  if (process.env.ALLOW_TIME_TRAVEL === undefined && !process.env.RPC_URL && process.env.NODE_ENV !== 'production') process.env.ALLOW_TIME_TRAVEL = '1';
   const db = require('./db'), chain = require('./chain');
   try { if (newVersion) await db.dropAll(); await db.init(); }
   catch (e) { throw new Error(`Cannot use PostgreSQL (${e.message || e.code}). Is it running, and is DATABASE_URL correct?`); }
@@ -27,7 +25,7 @@ const fs = require('fs'), os = require('os'), P = require('./paths');
     console.log('First run: creating the group on the blockchain...');
     await db.resetAll();
     await require('../scripts/deploy').deploy();
-    if (process.env.SEED_DEMO !== '0') await require('../scripts/seed').seed();
+    if (process.env.SEED_DEMO === '1') await require('../scripts/seed').seed();
   }
   const { sync } = require('./indexer');
   await sync();

@@ -31,7 +31,7 @@ const OFFICERS = ['Chairperson', 'Treasurer', 'Secretary', 'Auditor'];
 
 // ---------- public: login screen needs these ----------
 app.get('/api/config', wrap(async () => {
-  const demo = process.env.DEMO_HINTS === '1' || (process.env.DEMO_HINTS !== '0' && process.env.SEED_DEMO !== '0');
+  const demo = process.env.DEMO_HINTS === '1';   // demo accounts are listed only if you ask
   return { demoHints: demo, demoPin: '1234', readOnly: process.env.READ_ONLY === '1', timeTravel: process.env.ALLOW_TIME_TRAVEL === '1',
     demoAccounts: demo ? await db.prepare("SELECT full_name AS name, phone, role FROM members WHERE wallet_index IS NOT NULL AND role != 'Pending' ORDER BY wallet_index").all() : [] };
 }));
